@@ -28,6 +28,7 @@ constexpr int kPrecisionEdit = 1013;
 constexpr int kSymbolGroup = 1014;
 constexpr int kGlobalGroup = 1015;
 constexpr int kPrecisionHint = 1016;
+constexpr int kShowChange24h = 1018;
 int failures{};
 
 void Check(bool condition, const char* message)
@@ -70,7 +71,8 @@ void CheckLayout(HWND window)
                   control.top > symbolGroup.top && control.bottom < symbolGroup.bottom,
               "独立配置控件均在独立分组内");
     }
-    for (const int id : {kRefreshEdit, kSourceCombo, kShowBid, kShowAsk, kShowMid, kShowChange})
+    for (const int id : {kRefreshEdit, kSourceCombo, kShowBid, kShowAsk, kShowMid,
+                         kShowChange, kShowChange24h})
     {
         RECT control{};
         GetWindowRect(GetDlgItem(window, id), &control);
@@ -167,6 +169,7 @@ void CALLBACK DriveWindow(HWND, UINT, UINT_PTR, DWORD)
         CheckLayout(window);
         SetWindowTextW(GetDlgItem(window, kRefreshEdit), L"31");
         SendDlgItemMessageW(window, kShowBid, BM_SETCHECK, BST_UNCHECKED, 0);
+        SendDlgItemMessageW(window, kShowChange24h, BM_SETCHECK, BST_UNCHECKED, 0);
         if (scenario.sourceIndex >= 0)
         {
             Check(IsWindowEnabled(GetDlgItem(window, kSourceCombo)), "数据源可切换");
@@ -201,7 +204,8 @@ void CALLBACK DriveWindow(HWND, UINT, UINT_PTR, DWORD)
     if (!IsWindowEnabled(GetDlgItem(window, IDOK))) return;
 
     Check(GetDlgItemInt(window, kRefreshEdit, nullptr, FALSE) == 31 &&
-              SendDlgItemMessageW(window, kShowBid, BM_GETCHECK, 0, 0) == BST_UNCHECKED,
+              SendDlgItemMessageW(window, kShowBid, BM_GETCHECK, 0, 0) == BST_UNCHECKED &&
+              SendDlgItemMessageW(window, kShowChange24h, BM_GETCHECK, 0, 0) == BST_UNCHECKED,
           "标的操作不重置全局配置");
     const int expectedCount = scenario.valid && scenario.command == kAddButton ? 2 : 1;
     Check(SendDlgItemMessageW(window, kSymbolList, LB_GETCOUNT, 0, 0) == expectedCount,
@@ -259,8 +263,9 @@ void Run(Scenario scenario, const std::string& response, bool transportSucceeds 
         const bool adding = scenario.command == kAddButton;
         if (scenario.sourceIndex >= 0)
             Check(settings.source == fxprice::QuoteSource::BitgetEcn, "保存已校验数据源");
-        Check(settings.refreshSeconds == 31 && !settings.display.showBid,
-              "全局配置随确定保存");
+        Check(settings.refreshSeconds == 31 && !settings.display.showBid &&
+                  !settings.display.showChange24h,
+              "全局配置（含 24H 开关）随确定保存");
         Check(settings.symbols.size() == (adding ? 2u : 1u), "保存后的标的数量正确");
         if (adding)
             Check(settings.symbols[0].precision == -1, "新标的小数位不影响已有标的");
@@ -271,7 +276,8 @@ void Run(Scenario scenario, const std::string& response, bool transportSucceeds 
     }
     else
     {
-        Check(settings.refreshSeconds == 15 && settings.display.showBid,
+        Check(settings.refreshSeconds == 15 && settings.display.showBid &&
+                  settings.display.showChange24h,
               "失败或取消不改变全局配置");
         Check(settings.symbols.size() == 1 && settings.symbols[0].code == L"EURUSD" &&
                   settings.symbols[0].precision == -1,

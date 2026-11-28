@@ -86,6 +86,8 @@ Settings ConfigStore::Load() const
         GetPrivateProfileIntW(L"General", L"ShowMid", 1, path_.c_str()) != 0;
     settings.display.showChange =
         GetPrivateProfileIntW(L"General", L"ShowChange", 1, path_.c_str()) != 0;
+    settings.display.showChange24h =
+        GetPrivateProfileIntW(L"General", L"ShowChange24h", 1, path_.c_str()) != 0;
     const std::optional<int> legacyPrecision =
         ReadPrecision(path_, L"General", L"DisplayPrecision");
     const int count = std::clamp(
@@ -130,6 +132,8 @@ bool ConfigStore::Save(const Settings& settings) const
     success &= write(L"General", L"ShowMid", settings.display.showMid ? L"1" : L"0");
     success &= write(L"General", L"ShowChange",
                      settings.display.showChange ? L"1" : L"0");
+    success &= write(L"General", L"ShowChange24h",
+                     settings.display.showChange24h ? L"1" : L"0");
     success &= write(L"General", L"Count", std::to_wstring(symbols.size()));
     for (std::size_t index = 0; index < symbols.size(); ++index)
     {

@@ -33,6 +33,7 @@ constexpr int kSymbolGroup = 1014;
 constexpr int kGlobalGroup = 1015;
 constexpr int kPrecisionHint = 1016;
 constexpr int kChangeHint = 1017;
+constexpr int kShowChange24h = 1018;
 constexpr std::array<QuoteSource, 4> kSources{QuoteSource::Biquote, QuoteSource::BitgetEcn,
                                            QuoteSource::BitgetStandard, QuoteSource::BitgetPro};
 constexpr UINT_PTR kValidationTimer = 1;
@@ -288,19 +289,24 @@ void OptionsWindow::CreateControls()
     showMid_ = AddControl(window_, L"BUTTON", L"中间价",
                           WS_TABSTOP | BS_AUTOCHECKBOX,
                           286, 354, 78, 22, kShowMid);
-    showChange_ = AddControl(window_, L"BUTTON", L"日涨跌幅",
+    showChange_ = AddControl(window_, L"BUTTON", L"今日涨跌",
                              WS_TABSTOP | BS_AUTOCHECKBOX,
                              374, 354, 104, 22, kShowChange);
+    showChange24h_ = AddControl(window_, L"BUTTON", L"24H涨跌",
+                                WS_TABSTOP | BS_AUTOCHECKBOX,
+                                486, 354, 104, 22, kShowChange24h);
     SendMessageW(showBid_, BM_SETCHECK, draft_.display.showBid ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(showAsk_, BM_SETCHECK, draft_.display.showAsk ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(showMid_, BM_SETCHECK, draft_.display.showMid ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(showChange_, BM_SETCHECK, draft_.display.showChange ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(showChange24h_, BM_SETCHECK,
+                 draft_.display.showChange24h ? BST_CHECKED : BST_UNCHECKED, 0);
 
     AddControl(window_, L"STATIC", L"涨跌口径", 0, 30, 378, kLabelWidth, 20, -1);
     AddControl(window_, L"STATIC", draft_.source == QuoteSource::Biquote
-                   ? L"相对前收，非严格滚动 24 小时"
-                   : L"Bitget 买价相对日开盘；非滚动 24h",
-               0, 110, 378, 400, 20, kChangeHint);
+                   ? L"今日相对日开盘；24H 为中间价对比 24 小时前"
+                   : L"今日为买价对日开盘；24H 为买价对比 24 小时前",
+               0, 110, 378, 520, 20, kChangeHint);
 
     status_ = AddControl(
         window_, L"STATIC",
@@ -535,6 +541,8 @@ void OptionsWindow::Accept()
         SendMessageW(showMid_, BM_GETCHECK, 0, 0) == BST_CHECKED;
     draft_.display.showChange =
         SendMessageW(showChange_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    draft_.display.showChange24h =
+        SendMessageW(showChange24h_, BM_GETCHECK, 0, 0) == BST_CHECKED;
 
     accepted_ = true;
     DestroyWindow(window_);
@@ -634,7 +642,8 @@ void OptionsWindow::CompleteValidation()
         draft_.source = pendingSource_;
         RefreshList(draft_.symbols.empty() ? -1 : 0);
         SetWindowTextW(GetDlgItem(window_, kChangeHint), draft_.source == QuoteSource::Biquote
-            ? L"相对前收，非严格滚动 24 小时" : L"Bitget 买价相对日开盘；非滚动 24h");
+            ? L"今日相对日开盘；24H 为中间价对比 24 小时前"
+            : L"今日为买价对日开盘；24H 为买价对比 24 小时前");
         SetStatus(L"数据源校验通过，点击“确定”保存。模式决定实际报价及点差。");
     }
     else if (pendingAction_ == PendingAction::Add)

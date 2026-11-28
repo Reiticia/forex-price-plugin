@@ -67,7 +67,7 @@ WinHTTP User-Agent 与 `CHANGELOG.md` 版本一致，再自动构建 x64、Win32
 2. 确认 TrafficMonitor 架构，选择对应的 DLL。
 3. 将 `FxPricePlugin.dll` 复制到 TrafficMonitor 的 `plugins` 文件夹。
 4. 启动 TrafficMonitor。
-5. 在“其他功能 → 插件管理”中确认“外汇行情”0.4.0 已加载。
+5. 在“其他功能 → 插件管理”中确认“外汇行情”0.5.0 已加载。
 6. 打开选项，添加要监控的外汇交易对。
 7. 为每个交易对设置独立的小数位数（留空自动判断）。
 8. 在 TrafficMonitor 显示设置中启用汇总项或独立项。
@@ -75,7 +75,7 @@ WinHTTP User-Agent 与 `CHANGELOG.md` 版本一致，再自动构建 x64、Win32
 汇总示例：
 
 ```text
-外汇: EURUSD.s 1.15826 -0.61% | GBPUSD.s 1.35349 +0.25%
+外汇: EURUSD.s 1.15826 日-0.61% 24H+0.12% | GBPUSD.s 1.35349 日+0.25% 24H-0.08%
 ```
 
 ## 5. 显示项 ID
@@ -100,6 +100,7 @@ ShowBid=1
 ShowAsk=1
 ShowMid=1
 ShowChange=1
+ShowChange24h=1
 Count=2
 
 [Symbols]
@@ -115,8 +116,8 @@ Precision1=-1
 
 ## 7. 部署后验证
 
-- 插件管理显示“外汇行情”0.4.0；
-- 任务栏和工具提示显示所勾选的买一价、卖一价、中间价和日涨跌幅；
+- 插件管理显示“外汇行情”0.5.0；
+- 任务栏和工具提示显示所勾选的买一价、卖一价、中间价、今日涨跌幅和 24H 涨跌幅；
 - 各交易对按各自设置的小数位数显示；
 - 外汇休市时仍显示最后一笔有效报价；
 - 重启 TrafficMonitor 后配置仍有效；

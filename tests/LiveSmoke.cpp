@@ -19,7 +19,7 @@ int main(int argc, char** argv)
     fxprice::MarketClient client(transport, source);
     std::unordered_map<std::string, fxprice::Quote> quotes;
     std::string error;
-    if (!client.Fetch({L"EURUSD", L"USDJPY"}, quotes, error))
+    if (!client.Fetch({L"EURUSD", L"USDJPY"}, quotes, error, true))
     {
         std::cerr << "Live request failed: " << error << '\n';
         return 1;
@@ -34,6 +34,9 @@ int main(int argc, char** argv)
     std::cout << quote.symbol << " bid=" << quote.bid << " ask=" << quote.ask
               << " mid=" << quote.midpoint << " daily_change=";
     if (quote.dailyChangePercent) std::cout << *quote.dailyChangePercent << '%';
+    else std::cout << "--";
+    std::cout << " change24h=";
+    if (quote.change24hPercent) std::cout << *quote.change24hPercent << '%';
     else std::cout << "--";
     std::cout << '\n';
     return 0;

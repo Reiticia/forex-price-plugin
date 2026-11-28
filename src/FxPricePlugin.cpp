@@ -174,10 +174,10 @@ const wchar_t* FxPricePlugin::GetInfo(PluginInfoIndex index)
     {
     case TMI_NAME: return L"外汇行情";
     case TMI_DESCRIPTION:
-        return L"无需账户或 API Key，显示外汇买一价、卖一价、中间价及日涨跌幅";
+        return L"无需账户或 API Key，显示外汇买一价、卖一价、中间价、今日及 24H 涨跌幅";
     case TMI_AUTHOR: return L"Reiticia";
     case TMI_COPYRIGHT: return L"Copyright (C) 2026";
-    case TMI_VERSION: return L"0.4.0";
+    case TMI_VERSION: return L"0.5.0";
     case TMI_URL: return L"https://github.com/Reiticia/fx-price-plugin";
     default: return L"";
     }
@@ -388,7 +388,8 @@ void FxPricePlugin::RefreshWorker(const Settings& settings, unsigned long long g
             codes.push_back(symbol.code);
         WinHttpTransport transport;
         MarketClient client(transportOverride_ ? *transportOverride_ : transport, settings.source, control);
-        result.success = client.Fetch(codes, result.quotes, result.error);
+        result.success = client.Fetch(codes, result.quotes, result.error,
+                                      settings.display.showChange24h);
     }
     catch (const std::exception& exception)
     {

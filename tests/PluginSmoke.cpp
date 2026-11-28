@@ -30,9 +30,9 @@ int wmain(int argumentCount, wchar_t* arguments[])
                  std::wcscmp(plugin->GetItem(1)->GetItemLableText(), L"EURUSD.s: ") == 0 &&
                  plugin->GetItem(1)->IsCustomDraw() &&
                  std::wcscmp(plugin->GetItem(1)->GetItemValueSampleText(),
-                              L"◀8.88888 ▶8.88888 ≈8.88888 Δ+88.88%") == 0 &&
+                              L"◀8.88888 ▶8.88888 ≈8.88888 Δ+88.88% Δ24+88.88%") == 0 &&
                  std::wcscmp(plugin->GetItem(0)->GetItemValueSampleText(),
-                              L"EURUSD.s 8.88888 +88.88%") == 0 &&
+                              L"EURUSD.s 8.88888 日+88.88% 24H+88.88%") == 0 &&
                  plugin->GetTooltipInfo() &&
                  std::wcslen(plugin->GetTooltipInfo()) <= fxprice::kMaxTooltipLength;
     if (!FreeLibrary(module)) valid = false;

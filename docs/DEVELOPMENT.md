@@ -2,13 +2,13 @@
 
 ## 1. 项目概述
 
-FxPrice 是面向 TrafficMonitor 的 Windows C++ 外汇行情插件，当前版本为 0.4.0。它通过 biquote.io 或 Bitget CFD 读取外汇/贵金属报价；当前只发起不带账户或 API Key 的行情请求。
+FxPrice 是面向 TrafficMonitor 的 Windows C++ 外汇行情插件，当前版本为 0.5.0。它通过 biquote.io 或 Bitget CFD 读取外汇/贵金属报价；当前只发起不带账户或 API Key 的行情请求。
 
 核心约束：
 
 - 配置 1–8 个外汇交易对；
 - 全局数据源支持 biquote、Bitget CFD ECN / .s / Pro；Bybit MT5 CFD 不支持 V5，暂不接入；
-- “显示内容”为全局选项：任务栏可独立勾选买一价、卖一价、中间价和日涨跌幅，工具提示同步显示；
+- “显示内容”为全局选项：任务栏可独立勾选买一价、卖一价、中间价、今日涨跌幅和 24H 涨跌幅，工具提示同步显示；
 - 小数位数按交易对独立设置（`SymbolConfig.precision`）：-1 自动推断，0–10 固定；
 - 网络请求必须在后台线程执行；
 - 保留旧显示项 ID 和旧 INI 读取能力。
@@ -116,11 +116,12 @@ struct DisplayOptions
     bool showBid{true};
     bool showAsk{true};
     bool showMid{true};
-    bool showChange{true};
+    bool showChange{true};     // 今日涨跌
+    bool showChange24h{true};  // 滚动 24H 涨跌
 };
 ```
 
-全局显示开关，作用于所有交易对；买一价/卖一价/中间价/日涨跌幅均用于任务栏和工具提示；不包含小数位数（后者按交易对独立）。
+全局显示开关，作用于所有交易对；价格与两种涨跌幅均用于任务栏和工具提示；不包含小数位数（后者按交易对独立）。`showChange24h` 决定是否额外请求历史 K 线，关闭时网络请求与旧版一致。
 
 ### Quote
 
@@ -128,7 +129,8 @@ struct DisplayOptions
 
 - `symbol`、`description`
 - `bid`、`ask`、`midpoint`（优先服务端 `mid`，缺失按 `(bid+ask)/2` 计算）
-- `dailyChangePercent`（biquote 为 `dayDiffPercent` 相对前收；Bitget 为 `bidOpenPriceChange × 100` 相对买价日开盘；均非滚动 24 小时）
+- `dailyChangePercent`（今日涨跌：biquote 为 `dayDiffPercent`，Bitget 为 `bidOpenPriceChange × 100`，均为相对本交易日开盘）
+- `change24hPercent`（滚动 24H 涨跌：biquote 用中间价与 H1 中间价 K 线比较；Bitget 用买价与 H1 `side=buy` K 线比较；历史不足或请求失败时为空）
 - `precision`（解析时按 bid/ask 文本小数位推断的自动精度）
 
 ## 6. 数据源适配
@@ -145,6 +147,17 @@ GET https://biquote.io/api/latest?symbols=EURUSD&symbols=GBPUSD
 - 外汇休市时返回 200 与最后一笔报价，`marketState` 为 `closed`，插件照常显示；
 - 匿名限流 15000 次/分钟/IP，远高于插件刷新频率。
 
+勾选 24H 涨跌时，还会按标的分批请求：
+
+```http
+GET https://biquote.io/api/EURUSD/ohlc?interval=1h&limit=168
+```
+
+- `bars` 为按时间倒序的 H1 K 线，插件统一排序后取“24 小时前或之前最近一根”的 `close`，与当前 `mid` 比较；
+- 168 根 H1 用于覆盖周末休市，休市后仍能找到上一交易时段的基准价；历史不足 24 小时时不填值，显示 `--`，不伪造 0%；
+- 单个标的 K 线请求或解析失败只影响该标的的 24H 值，不影响同一轮买卖报价提交；配置切换/关闭会取消剩余 K 线请求；
+- 未勾选 24H 时不请求 K 线。
+
 ### Bitget CFD
 
 `MarketClient` 将非 biquote 请求路由到 `api.bitget.com/api/v3/cfd/market/tickers`。
@@ -154,7 +167,17 @@ ECN / Standard 多标的一次无参数请求，全量结果按精确模式及�
 
 `ParseBitgetCfdResponse` 检查 `code=00000` 与 data 数组；`bid1` / `ask1` 为正且卖价不低于买价，
 中间价取均值。`bidOpenPriceChange` 为比率，乘 100 后存入 `dailyChangePercent`；
-这是买价日开盘口径（不同于 biquote 前收），缺失/非法值保持空，不从 ask 涨跌伪造。
+这是买价相对本交易日开盘的口径，缺失/非法值保持空，不从 ask 涨跌伪造。
+
+24H 涨跌按标的请求：
+
+```http
+GET https://api.bitget.com/api/v3/cfd/market/history-candlestick?symbol=EURUSD&interval=1h&side=buy&limit=100
+```
+
+- 使用 `side=buy` 保持与 `bid1` 同口径；返回 `[timestamp, open, high, low, close]` 字符串数组；
+- 取 24 小时前或之前最近一根的 `close` 与当前 `bid1` 比较；100 根 H1 用于覆盖周末；
+- 单个标的 K 线失败只缺该标的的 24H 值；未勾选 24H 时不请求 K 线。
 当前只接受六位字母代码，覆盖外汇及 XAUUSD 等贵金属，不声称支持所有 CFD 品种。
 
 [Bitget 文档](https://www.bitget.com/docs/catalog/cfd-market/cfd-market)标注只读权限，
@@ -179,7 +202,10 @@ ECN / Standard 多标的一次无参数请求，全量结果按精确模式及�
 - `GetItem(1..N)` 是各交易对独立项，ID 为 `FxPriceItem0..7`。
 - `GetItemValueText()` 只返回缓存，不能访问网络。
 - 任务栏标的名按来源模式显示为 `EURUSD` / `EURUSD.s` / `EURUSD.pro`；独立项采用自绘以绕过 TrafficMonitor 按 ItemId 缓存旧标签的问题。
-- 任务栏格式化拼装勾选的字段：`买:1.15823 卖:1.15829 中:1.15826 涨跌:-0.61%`；汇总项在主价格后追加日涨跌幅，也支持仅显示涨跌幅。涨跌幅固定两位小数并保留正负号，缺失时显示 `--`。
+- 任务栏独立项使用 `◀` / `▶` / `≈` / `Δ` / `Δ24` 紧凑拼装：`◀1.15823 ▶1.15829 ≈1.15826 Δ-0.61% Δ24+0.12%`；
+- 汇总项在主价格后追加涨跌：两种都开启时写 `1.15826 日-0.61% 24H+0.12%`，只开一种时保留旧版裸百分比或 `24H+0.12%`；也支持仅显示涨跌幅；
+- 工具提示明细使用 `今日涨跌` / `24H涨跌` 中文标签；固定两位小数并保留正负号，缺失时显示 `--`；
+- 当一侧涨跌缺失时不补 `0%`，`Σ` 宽度样本按两侧开关分别预留。
 
 ## 8. 配置文件
 
@@ -193,6 +219,7 @@ ShowBid=1
 ShowAsk=1
 ShowMid=1
 ShowChange=1
+ShowChange24h=1
 Count=2
 
 [Symbols]
@@ -206,7 +233,7 @@ Precision1=-1
 
 - `Source` 为 `biquote` / `bitget-ecn` / `bitget-standard` / `bitget-pro`；缺失/未知回退 biquote，兼容旧配置；
 - `RefreshSeconds` 范围为 2–300；
-- `ShowBid/ShowAsk/ShowMid/ShowChange` 为全局显示开关（0/1），其中 `ShowChange` 同时控制任务栏独立项、汇总项和工具提示中的日涨跌幅；
+- `ShowBid/ShowAsk/ShowMid/ShowChange/ShowChange24h` 为全局显示开关（0/1）；`ShowChange` 控制今日涨跌，`ShowChange24h` 控制滚动 24H 涨跌，并决定是否额外请求历史 K 线；
 - `SymbolN` 为该交易对代码，`PrecisionN` 为该交易对的小数位数（-1 自动，0–10 固定）；
 - 新配置缺少 `PrecisionN` 时兼容读取旧版 `General.DisplayPrecision`；两者都缺失或精度值非法时回退 -1（自动推断）；
 - `Count` 范围为 1–8。

@@ -60,7 +60,7 @@ int wmain(int argumentCount, wchar_t* arguments[])
     Sleep(100);
     const std::wstring tooltip = plugin->GetTooltipInfo();
     const bool sourceMatches = tooltip.find(source == L"biquote" ? L"biquote.io" : L"Bitget CFD") != std::wstring::npos;
-    const bool valid = complete && sourceMatches && tooltip.find(L"日涨跌") != std::wstring::npos &&
+    const bool valid = complete && sourceMatches && tooltip.find(L"Δ24") != std::wstring::npos &&
         tooltip.find(value) != std::wstring::npos && tooltip.size() <= fxprice::kMaxTooltipLength;
     std::wcout << L"value=" << value << L'\n' << tooltip << L'\n';
     FreeLibrary(module);

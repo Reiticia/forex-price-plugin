@@ -7,8 +7,8 @@ std::wstring BuildCompactTooltip(const std::vector<std::wstring>& lines, bool we
 {
     std::wstring result = std::wstring(SourceName(source)) +
         (source == QuoteSource::Biquote
-            ? L" 外汇行情（◀买一 ▶卖一 ≈中间价 Δ日涨跌，非24h）"
-            : L"（◀买一 ▶卖一 ≈中间价 Δ买价日涨跌，非24h）");
+            ? L" 外汇行情（◀买一 ▶卖一 ≈中间价 Δ今日 Δ24滚动24H）"
+            : L"（◀买一 ▶卖一 ≈中间价 Δ买价今日 Δ24买价24H）");
     if (weekendPaused) result += L"\n周末休市，已暂停抓取（UTC+3）；周一 00:00 恢复。";
     constexpr wchar_t marker[] = L"\n…（更多见插件设置）";
     constexpr std::size_t contentLimit = kMaxTooltipLength - (sizeof(marker) / sizeof(wchar_t) - 1);

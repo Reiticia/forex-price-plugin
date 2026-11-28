@@ -48,9 +48,10 @@ public:
         std::shared_ptr<RequestControl> control = nullptr)
         : transport_(transport), control_(std::move(control)) {}
 
+    // include24h 为真时额外拉取每个标的的 H1 K 线，填充 change24hPercent。
     bool Fetch(const std::vector<std::wstring>& symbols,
                std::unordered_map<std::string, Quote>& quotes,
-               std::string& error);
+               std::string& error, bool include24h = false);
 
     // 仅在目标标的返回有效买卖报价时通过；不能用其他标的的报价代替。
     bool ValidateSymbol(const std::wstring& symbol, std::string& error);
@@ -67,7 +68,8 @@ public:
                  std::shared_ptr<RequestControl> control = nullptr)
         : transport_(transport), source_(source), control_(std::move(control)) {}
     bool Fetch(const std::vector<std::wstring>& symbols,
-               std::unordered_map<std::string, Quote>& quotes, std::string& error);
+               std::unordered_map<std::string, Quote>& quotes, std::string& error,
+               bool include24h = false);
     bool ValidateSymbol(const std::wstring& symbol, std::string& error);
 private:
     IHttpTransport& transport_;

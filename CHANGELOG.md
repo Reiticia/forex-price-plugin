@@ -2,10 +2,13 @@
 
 本项目所有重要变更都会记录在此文件中。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.5.0]
 
 ### 新增
 
+- 支持今日涨跌幅与滚动 24H 涨跌幅独立显示：任务栏独立项使用 `Δ` / `Δ24`，汇总项同时显示时为 `日±x% 24H±x%`，工具提示标注完整口径
+- biquote 通过 `/api/{symbol}/ohlc?interval=1h`、Bitget CFD 通过 `/api/v3/cfd/market/history-candlestick` 获取 H1 历史 K 线，取 24 小时前最近收盘价；历史不足或 K 线失败显示 `--`，不伪造 0%；关闭 24H 开关时不发额外请求
+- 新增 `ShowChange24h` 显示开关并兼容旧配置（默认开启）
 - 接入 Bitget CFD ECN / 零手续费 `.s` / Pro `.pro` 行情，保留 biquote 默认来源；设置中切换来源并校验全部标的，INI 保存模式
 - Bitget 精确匹配模式的买卖价及中间价，买价日开盘涨跌比率转换为百分比，缺失值显示 `--`；ECN / `.s` 批量查询，Pro 逐标的请求
 - 补充解析、来源切换/失败回滚、配置兼容和真实 WinHTTP 测试入口；记录 Bybit MT5 CFD 不支持 V5 的官方限制，不用永续行情替代

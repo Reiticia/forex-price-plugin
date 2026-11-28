@@ -57,11 +57,12 @@ struct DisplayOptions
     bool showBid{true};
     bool showAsk{true};
     bool showMid{true};
-    bool showChange{true};
+    bool showChange{true};      // 今日涨跌幅：相对本交易日开盘
+    bool showChange24h{true};   // 滚动 24H 涨跌幅：当前价对比 24 小时前
 
     bool none() const
     {
-        return !(showBid || showAsk || showMid || showChange);
+        return !(showBid || showAsk || showMid || showChange || showChange24h);
     }
 };
 

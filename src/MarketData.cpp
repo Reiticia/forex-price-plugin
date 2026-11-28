@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -246,6 +249,30 @@ bool ReadNumber(const JsonValue& value, double& output)
 {
     return value.type == JsonValue::Type::Number && ParseDecimal(value.text, output);
 }
+
+// biquote K 线只返回 UTC ISO 8601（如 2026-11-27T21:00:00Z）。
+bool ParseIso8601Utc(const std::string& text, long long& milliseconds)
+{
+    int year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+    if (sscanf_s(text.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d",
+                 &year, &month, &day, &hour, &minute, &second) != 6)
+        return false;
+    if (year < 1970 || month < 1 || month > 12 || day < 1 || day > 31 ||
+        hour < 0 || hour > 23 || minute < 0 || minute > 59 ||
+        second < 0 || second > 60)
+        return false;
+    std::tm value{};
+    value.tm_year = year - 1900;
+    value.tm_mon = month - 1;
+    value.tm_mday = day;
+    value.tm_hour = hour;
+    value.tm_min = minute;
+    value.tm_sec = second;
+    const __time64_t seconds = _mkgmtime64(&value);
+    if (seconds < 0) return false;
+    milliseconds = static_cast<long long>(seconds) * 1000;
+    return true;
+}
 } // namespace
 
 std::string BuildLatestQuery(const std::vector<std::wstring>& symbols)
@@ -260,6 +287,138 @@ std::string BuildLatestQuery(const std::vector<std::wstring>& symbols)
         first = false;
     }
     return query;
+}
+
+std::string BuildBiquoteOhlcPath(const std::wstring& symbol)
+{
+    const std::wstring normalized = NormalizeSymbol(symbol);
+    if (!IsValidSymbol(normalized)) return {};
+    // H1 滚动窗口 168 根，足以覆盖周末后仍找到 24 小时前的价格。
+    return "/api/" + WideToAscii(normalized) + "/ohlc?interval=1h&limit=168";
+}
+
+std::wstring BuildBitgetCandlePath(const std::wstring& symbol, QuoteSource source)
+{
+    const std::wstring normalized = NormalizeSymbol(symbol);
+    if (!IsValidSymbol(normalized)) return {};
+    // side=buy 与报价中的买价同口径；100 根小时线覆盖休市后的 24 小时目标。
+    return L"/api/v3/cfd/market/history-candlestick?symbol=" +
+           DisplaySymbol(normalized, source) + L"&interval=1h&side=buy&limit=100";
+}
+
+bool ParseBiquoteOhlcResponse(const std::string& json, std::vector<Candle>& candles,
+                              std::string& error)
+{
+    candles.clear();
+    JsonValue root;
+    if (!JsonParser(json).Parse(root, error)) return false;
+    const JsonValue* bars = Member(root, "bars");
+    if (!bars || bars->type != JsonValue::Type::Array)
+    {
+        error = "biquote OHLC 响应缺少 bars 数组";
+        return false;
+    }
+    for (const JsonValue& bar : bars->array)
+    {
+        if (bar.type != JsonValue::Type::Object) continue;
+        std::string openTime;
+        const JsonValue* closeValue = Member(bar, "close");
+        Candle candle;
+        if (!ReadString(bar, "openTime", openTime) || !closeValue ||
+            !ReadNumber(*closeValue, candle.close) ||
+            !ParseIso8601Utc(openTime, candle.openTimeMilliseconds) ||
+            candle.close <= 0.0)
+            continue;
+        candles.push_back(candle);
+    }
+    if (candles.empty())
+    {
+        error = "biquote OHLC 响应中没有有效 K 线";
+        return false;
+    }
+    std::sort(candles.begin(), candles.end(), [](const Candle& left, const Candle& right) {
+        return left.openTimeMilliseconds < right.openTimeMilliseconds;
+    });
+    error.clear();
+    return true;
+}
+
+bool ParseBitgetCandleResponse(const std::string& json, std::vector<Candle>& candles,
+                               std::string& error)
+{
+    candles.clear();
+    JsonValue root;
+    if (!JsonParser(json).Parse(root, error)) return false;
+    std::string code;
+    if (!ReadString(root, "code", code) || code != "00000")
+    {
+        error = "Bitget K 线请求失败（检查权限、限流或服务状态）";
+        return false;
+    }
+    const JsonValue* data = Member(root, "data");
+    if (!data || data->type != JsonValue::Type::Array)
+    {
+        error = "Bitget K 线响应缺少 data 数组";
+        return false;
+    }
+    for (const JsonValue& row : data->array)
+    {
+        // 每根 K 线为 [timestamp, open, high, low, close]，时间戳为毫秒字符串。
+        if (row.type != JsonValue::Type::Array || row.array.size() < 5) continue;
+        const JsonValue& time = row.array[0];
+        const JsonValue& close = row.array[4];
+        if (time.type != JsonValue::Type::String ||
+            close.type != JsonValue::Type::String)
+            continue;
+        char* end = nullptr;
+        const long long milliseconds = std::strtoll(time.text.c_str(), &end, 10);
+        Candle candle;
+        candle.openTimeMilliseconds = milliseconds;
+        if (end == time.text.c_str() || *end != '\0' || milliseconds <= 0 ||
+            !ParseDecimal(close.text, candle.close) || candle.close <= 0.0)
+            continue;
+        candles.push_back(candle);
+    }
+    if (candles.empty())
+    {
+        error = "Bitget K 线响应中没有有效 K 线";
+        return false;
+    }
+    std::sort(candles.begin(), candles.end(), [](const Candle& left, const Candle& right) {
+        return left.openTimeMilliseconds < right.openTimeMilliseconds;
+    });
+    error.clear();
+    return true;
+}
+
+std::optional<double> ComputeChange24h(const std::vector<Candle>& candles,
+                                       double current, long long nowMilliseconds)
+{
+    constexpr long long kDayMilliseconds = 24LL * 60 * 60 * 1000;
+    if (!std::isfinite(current) || current <= 0.0 ||
+        nowMilliseconds <= kDayMilliseconds)
+        return std::nullopt;
+    const long long target = nowMilliseconds - kDayMilliseconds;
+    const Candle* baseline = nullptr;
+    for (const Candle& candle : candles)
+    {
+        if (!std::isfinite(candle.close) || candle.close <= 0.0 ||
+            candle.openTimeMilliseconds > target)
+            continue;
+        // 不依赖输入顺序；取 24 小时前或之前最近的一根 K 线。
+        if (!baseline || candle.openTimeMilliseconds > baseline->openTimeMilliseconds)
+            baseline = &candle;
+    }
+    if (!baseline) return std::nullopt; // 历史不足 24 小时，不能伪造涨跌
+    const double change = (current - baseline->close) / baseline->close * 100.0;
+    return std::isfinite(change) ? std::optional<double>(change) : std::nullopt;
+}
+
+long long UnixNowMilliseconds()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
 }
 
 bool ParseLatestResponse(const std::string& json,
