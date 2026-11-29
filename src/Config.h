@@ -51,18 +51,19 @@ struct SymbolConfig
     int precision{-1};
 };
 
+enum class ChangeMode { Rolling24h, Today, Hidden };
+
 // 全局显示字段开关（作用于所有标的），不包含小数位数（后者按标的独立）。
 struct DisplayOptions
 {
     bool showBid{true};
     bool showAsk{true};
     bool showMid{true};
-    bool showChange{true};      // 今日涨跌幅：相对本交易日开盘
-    bool showChange24h{true};   // 滚动 24H 涨跌幅：当前价对比 24 小时前
+    ChangeMode changeMode{ChangeMode::Rolling24h};
 
     bool none() const
     {
-        return !(showBid || showAsk || showMid || showChange || showChange24h);
+        return !(showBid || showAsk || showMid || changeMode != ChangeMode::Hidden);
     }
 };
 

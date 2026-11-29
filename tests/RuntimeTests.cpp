@@ -19,6 +19,10 @@ struct PluginTestAccess
     static void ApplyPending(FxPricePlugin& plugin) { plugin.ApplyPendingResult(); }
     static void Start(FxPricePlugin& plugin)
     { std::lock_guard<std::mutex> lock(plugin.stateMutex_); plugin.LaunchWorkerLocked(); }
+    static void Refresh(FxPricePlugin& plugin, const Settings& settings)
+    {
+        plugin.RefreshWorker(settings, 0, std::make_shared<RequestControl>());
+    }
     static void SeedStale(FxPricePlugin& plugin)
     {
         std::lock_guard<std::mutex> lock(plugin.stateMutex_);
@@ -47,6 +51,26 @@ public:
         const auto symbol = path.substr(path.find(L"symbol=") + 7);
         body = "{\"code\":\"00000\",\"data\":[{\"symbol\":\"" +
             fxprice::WideToAscii(symbol) + "\",\"bid1\":\"1.1\",\"ask1\":\"1.2\"}]}";
+        return true;
+    }
+};
+
+class ChangeTransport final : public fxprice::IHttpTransport
+{
+public:
+    int quotes{}, candles{};
+    bool Get(const std::wstring&, const std::wstring& path, std::string& body, std::string&) override
+    {
+        if (path.find(L"/ohlc") != std::wstring::npos)
+        {
+            ++candles;
+            body = R"({"bars":[]})";
+        }
+        else
+        {
+            ++quotes;
+            body = R"({"EURUSD":{"bid":1.1,"ask":1.2,"dayDiffPercent":2.0}})";
+        }
         return true;
     }
 };
@@ -136,6 +160,18 @@ int main()
     fxprice::MarketClient cancelledClient(slow, fxprice::QuoteSource::BitgetPro, cancelled);
     Check(!cancelledClient.Fetch({L"EURUSD"}, quotes, error) && slow.requests == 2,
           "pre-cancelled request does not invoke transport");
+
+    ChangeTransport changes;
+    fxprice::FxPricePlugin changePlugin(&changes);
+    fxprice::Settings changeSettings;
+    for (const auto mode : {fxprice::ChangeMode::Today, fxprice::ChangeMode::Hidden,
+                            fxprice::ChangeMode::Rolling24h})
+    {
+        changeSettings.display.changeMode = mode;
+        fxprice::PluginTestAccess::Refresh(changePlugin, changeSettings);
+    }
+    Check(changes.quotes == 3 && changes.candles == 1,
+          "worker fetches candles only for rolling 24h mode");
 
     // Callbacks on monitor/UI threads with immutable pointer lifetime.
     fxprice::FxPricePlugin plugin;

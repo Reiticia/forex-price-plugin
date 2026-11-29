@@ -162,34 +162,30 @@ int main()
     quotes["EURUSD"].change24hPercent = 0.1234;
     fxprice::DisplayOptions displayAll;
     Check(fxprice::FormatQuoteValue(quotes["EURUSD"], displayAll, -1) ==
-              L"◀1.15823 ▶1.15829 ≈1.15826 Δ-0.61% Δ24+0.12%",
-          "格式化完整买卖行情及今日/24H 涨跌幅");
+              L"◀1.15823 ▶1.15829 ≈1.15826 Δ24+0.12%",
+          "默认只显示滚动 24H 涨跌幅");
     Check(fxprice::FormatQuoteSummary(quotes["EURUSD"], displayAll, -1) ==
-              L"1.15826 日-0.61% 24H+0.12%",
-          "格式化汇总行情及今日/24H 涨跌幅");
+              L"1.15826 24H+0.12%", "汇总只显示选定口径");
     Check(fxprice::FormatQuoteSample(displayAll, 5) ==
-              L"◀8.88888 ▶8.88888 ≈8.88888 Δ+88.88% Δ24+88.88%",
-          "完整宽度示例使用与任务栏一致的符号");
+              L"◀8.88888 ▶8.88888 ≈8.88888 Δ24+88.88%",
+          "宽度示例只预留选定口径");
     Check(fxprice::FormatQuoteDetail(quotes["EURUSD"], displayAll, -1) ==
-              L"Euro vs US Dollar | 买一 1.15823 | 卖一 1.15829 | 中间价 1.15826 | 今日涨跌 -0.61% | 24H涨跌 +0.12%",
-          "工具提示保留标的描述与完整中文字段");
+              L"Euro vs US Dollar | 买一 1.15823 | 卖一 1.15829 | 中间价 1.15826 | 24H涨跌 +0.12%",
+          "工具提示只显示选定口径");
 
     // 仅显示中间价和涨跌幅，价格固定两位小数。
     fxprice::DisplayOptions partial;
     partial.showBid = false;
     partial.showAsk = false;
     Check(fxprice::FormatQuoteValue(quotes["EURUSD"], partial, 2) ==
-              L"≈1.16 Δ-0.61% Δ24+0.12%",
-          "按勾选字段与固定精度格式化");
+              L"≈1.16 Δ24+0.12%", "按勾选字段与固定精度格式化");
     Check(fxprice::FormatQuoteSummary(quotes["EURUSD"], partial, 2) ==
-              L"1.16 日-0.61% 24H+0.12%",
-          "汇总含中间价和今日/24H 涨跌幅");
+              L"1.16 24H+0.12%", "汇总含中间价和 24H 涨跌幅");
     // 仅显示买价，保留三位小数。
     fxprice::DisplayOptions bidOnly;
     bidOnly.showAsk = false;
     bidOnly.showMid = false;
-    bidOnly.showChange = false;
-    bidOnly.showChange24h = false;
+    bidOnly.changeMode = fxprice::ChangeMode::Hidden;
     Check(fxprice::FormatQuoteValue(quotes["EURUSD"], bidOnly, 3) == L"◀1.158",
           "仅显示买价并按三位小数格式化");
     // 固定 0 位（整数显示）。
@@ -199,8 +195,7 @@ int main()
     Check(fxprice::FormatQuoteSummary(quotes["EURUSD"], bidOnly, 3) == L"1.158",
           "关闭涨跌幅后汇总仅显示价格");
     Check(fxprice::FormatQuoteSample(partial, 2) ==
-              L"≈8.88 Δ+88.88% Δ24+88.88%",
-          "示例为两种涨跌幅预留宽度");
+              L"≈8.88 Δ24+88.88%", "示例为选定涨跌幅预留宽度");
     Check(fxprice::FormatQuoteSample(bidOnly, 3) == L"◀8.888",
           "关闭涨跌幅后示例不预留百分比");
 
@@ -216,7 +211,7 @@ int main()
               fxprice::FormatQuoteSample(bidOnly, -1, L"USDIDR") == L"◀88888.88888",
           "较大数值货币对不能统一按一位整数预留");
     Check(fxprice::FormatQuoteSummarySample(displayAll, -1, L"EURUSD") ==
-              L"8.88888 日+88.88% 24H+88.88%" &&
+              L"8.88888 24H+88.88%" &&
               fxprice::FormatQuoteSummarySample(bidOnly, -1, L"USDJPY") == L"888.888",
           "汇总项沿用标的量级与字段开关，不再全局预留五位整数");
 
@@ -224,7 +219,7 @@ int main()
     changeOnly.showBid = false;
     changeOnly.showAsk = false;
     changeOnly.showMid = false;
-    changeOnly.showChange24h = false;
+    changeOnly.changeMode = fxprice::ChangeMode::Today;
     fxprice::Quote changeQuote = quotes["EURUSD"];
     for (const auto& sample : {std::make_pair(0.5, L"+0.50%"),
                                std::make_pair(0.0, L"+0.00%"),
@@ -248,14 +243,13 @@ int main()
     change24hOnly.showBid = false;
     change24hOnly.showAsk = false;
     change24hOnly.showMid = false;
-    change24hOnly.showChange = false;
     changeQuote.change24hPercent = 0.1234;
     Check(fxprice::FormatQuoteValue(changeQuote, change24hOnly, 0) == L"Δ24+0.12%" &&
               fxprice::FormatQuoteSummary(changeQuote, change24hOnly, 0) == L"24H+0.12%" &&
               fxprice::FormatQuoteSample(change24hOnly, -1) == L"Δ24+88.88%" &&
               fxprice::FormatQuoteSummarySample(change24hOnly, -1) == L"24H+88.88%",
           "仅显示 24H 涨跌幅时使用独立符号和前缀");
-    changeQuote.dailyChangePercent.reset();
+    changeQuote.dailyChangePercent = 1.5;
     changeQuote.change24hPercent.reset();
     Check(fxprice::FormatQuoteValue(changeQuote, change24hOnly, -1) == L"Δ24--" &&
               fxprice::FormatQuoteSummary(changeQuote, change24hOnly, -1) == L"24H--",
@@ -266,8 +260,7 @@ int main()
     detailOff.showBid = false;
     detailOff.showAsk = false;
     detailOff.showMid = false;
-    detailOff.showChange = false;
-    detailOff.showChange24h = false;
+    detailOff.changeMode = fxprice::ChangeMode::Hidden;
     Check(fxprice::FormatQuoteDetail(quotes["EURUSD"], detailOff, -1).empty(),
           "全部取消勾选时详情为空");
     Check(fxprice::FormatQuoteValue(quotes["EURUSD"], detailOff, -1).empty() &&
@@ -277,8 +270,7 @@ int main()
     fxprice::DisplayOptions detailOne;
     detailOne.showAsk = false;
     detailOne.showMid = false;
-    detailOne.showChange = false;
-    detailOne.showChange24h = false;
+    detailOne.changeMode = fxprice::ChangeMode::Hidden;
     const std::wstring detailText =
         fxprice::FormatQuoteDetail(quotes["EURUSD"], detailOne, -1);
     Check(detailText.find(L"Euro vs US Dollar |") != std::wstring::npos &&
@@ -430,8 +422,7 @@ int main()
     settings.symbols = {fxprice::SymbolConfig{L"EURUSD", 4},
                         fxprice::SymbolConfig{L"USDJPY", -1}};
     settings.display.showBid = false;
-    settings.display.showChange = false;
-    settings.display.showChange24h = false;
+    settings.display.changeMode = fxprice::ChangeMode::Hidden;
     Check(config.Save(settings), "保存无凭据插件配置");
     const fxprice::Settings loaded = config.Load();
     Check(loaded.refreshSeconds == 17, "读取刷新间隔");
@@ -445,8 +436,8 @@ int main()
               loaded.symbols[1].precision == -1,
           "读取每标的代码与独立小数位");
     Check(!loaded.display.showBid && loaded.display.showAsk && loaded.display.showMid &&
-              !loaded.display.showChange && !loaded.display.showChange24h,
-          "读取显示开关（含今日/24H 独立开关）");
+              loaded.display.changeMode == fxprice::ChangeMode::Hidden,
+          "读取显示开关及隐藏涨跌幅");
     // 手写脏值回退自动，而不是被解析为固定 0 位。
     WritePrivateProfileStringW(L"Symbols", L"Precision0", L"abc",
                                config.Path().c_str());
@@ -472,8 +463,34 @@ int main()
     Check(migrated.symbols.size() == 2 &&
               migrated.symbols[0].precision == 3 &&
               migrated.symbols[1].precision == 3 &&
-              migrated.display.showChange24h,
-          "旧版 DisplayPrecision 迁移为交易对精度回退，24H 开关默认开启");
+              migrated.display.changeMode == fxprice::ChangeMode::Rolling24h,
+          "旧版精度迁移，缺省涨跌口径为 24H");
+    const auto setLegacy = [&](const wchar_t* daily, const wchar_t* rolling) {
+        WritePrivateProfileStringW(L"General", L"ShowChange", daily, legacyConfig.Path().c_str());
+        WritePrivateProfileStringW(L"General", L"ShowChange24h", rolling, legacyConfig.Path().c_str());
+        return legacyConfig.Load().display.changeMode;
+    };
+    Check(setLegacy(L"1", L"1") == fxprice::ChangeMode::Rolling24h,
+          "旧配置同时开启时选择 24H");
+    Check(setLegacy(L"1", L"0") == fxprice::ChangeMode::Today &&
+              setLegacy(L"0", L"1") == fxprice::ChangeMode::Rolling24h &&
+              setLegacy(L"0", L"0") == fxprice::ChangeMode::Hidden,
+          "旧配置单选和隐藏均保留");
+    Check(setLegacy(L"1", nullptr) == fxprice::ChangeMode::Today &&
+              setLegacy(L"0", nullptr) == fxprice::ChangeMode::Hidden &&
+              setLegacy(nullptr, L"1") == fxprice::ChangeMode::Rolling24h &&
+              setLegacy(nullptr, L"0") == fxprice::ChangeMode::Hidden,
+          "只有一个旧键时保留其显示选择");
+    for (const auto mode : {fxprice::ChangeMode::Rolling24h, fxprice::ChangeMode::Today,
+                            fxprice::ChangeMode::Hidden})
+    {
+        settings.display.changeMode = mode;
+        Check(config.Save(settings) && config.Load().display.changeMode == mode,
+              "三种互斥口径保存并恢复");
+    }
+    WritePrivateProfileStringW(L"General", L"ChangeMode", L"unknown", config.Path().c_str());
+    Check(config.Load().display.changeMode == fxprice::ChangeMode::Rolling24h,
+          "未知新口径回退 24H");
     std::filesystem::remove_all(legacyDirectory);
 
     std::ifstream configFile(std::filesystem::path(config.Path()), std::ios::binary);
@@ -485,15 +502,19 @@ int main()
     configFile.close();
     std::filesystem::remove_all(testRoot);
 
-    const auto shortTooltip = fxprice::BuildCompactTooltip({L"EURUSD.s：≈1.10000 Δ+0.50%"}, false);
+    const auto shortTooltip = fxprice::BuildCompactTooltip(
+        {L"EURUSD.s：≈1.10000 Δ+0.50%"}, false,
+        fxprice::QuoteSource::Biquote, fxprice::ChangeMode::Today);
     Check(shortTooltip.find(L"EURUSD.s：≈1.10000 Δ+0.50%") != std::wstring::npos &&
-              shortTooltip.find(L"Δ24") != std::wstring::npos &&
-              shortTooltip.find(L"非24h") == std::wstring::npos &&
+              shortTooltip.find(L"Δ今日") != std::wstring::npos &&
+              shortTooltip.find(L"Δ24") == std::wstring::npos &&
               shortTooltip.find(L"更多见插件设置") == std::wstring::npos,
-          "短提示保留价格与今日/24H 涨跌符号");
+          "短提示仅标注选定的今日口径");
     const std::size_t contentLimit = fxprice::kMaxTooltipLength - std::wstring(L"\n…（更多见插件设置）").size();
-    const auto title = fxprice::BuildCompactTooltip({}, false);
-    Check(fxprice::BuildCompactTooltip({std::wstring(contentLimit - title.size() - 1, L'X')}, false).size() ==
+    const auto title = fxprice::BuildCompactTooltip({}, false, fxprice::QuoteSource::Biquote,
+                                                     fxprice::ChangeMode::Rolling24h);
+    Check(fxprice::BuildCompactTooltip({std::wstring(contentLimit - title.size() - 1, L'X')}, false,
+                                       fxprice::QuoteSource::Biquote, fxprice::ChangeMode::Rolling24h).size() ==
               contentLimit, "提示长度边界允许完整一行");
     for (bool weekend : {false, true})
     {
@@ -502,7 +523,8 @@ int main()
                  std::vector<std::wstring>{std::wstring(5000, L'E')},
                  std::vector<std::wstring>{}})
         {
-            const auto tooltip = fxprice::BuildCompactTooltip(lines, weekend);
+            const auto tooltip = fxprice::BuildCompactTooltip(lines, weekend,
+                fxprice::QuoteSource::Biquote, fxprice::ChangeMode::Rolling24h);
             Check(tooltip.size() <= fxprice::kMaxTooltipLength,
                   "8 个标的、超长错误、空列表及周末状态均有长度上限");
             Check(tooltip.size() + 384 + 256 <= 1024,
@@ -578,11 +600,15 @@ int main()
           "Pro 后续请求失败不保留本轮部分数据");
     transport.succeeds = false;
     Check(!pro.Fetch({L"EURUSD"}, quotes, error) && quotes.empty(), "网络失败清空输出，无数据源回退");
-    const auto bitgetTooltip = fxprice::BuildCompactTooltip({}, false, QuoteSource::BitgetEcn);
+    const auto bitgetTooltip = fxprice::BuildCompactTooltip(
+        {}, false, QuoteSource::BitgetEcn, fxprice::ChangeMode::Rolling24h);
     Check(bitgetTooltip.find(L"Bitget CFD ECN") != std::wstring::npos &&
-              bitgetTooltip.find(L"买价今日") != std::wstring::npos &&
+              bitgetTooltip.find(L"买价今日") == std::wstring::npos &&
               bitgetTooltip.find(L"Δ24买价24H") != std::wstring::npos,
-          "提示准确标注来源及今日/24H 口径");
+          "提示准确标注来源及选定 24H 口径");
+    const auto hiddenTooltip = fxprice::BuildCompactTooltip(
+        {}, false, QuoteSource::BitgetEcn, fxprice::ChangeMode::Hidden);
+    Check(hiddenTooltip.find(L"Δ") == std::wstring::npos, "隐藏涨跌时提示不显示涨跌图例");
 
     if (failures == 0) std::cout << "All tests passed\n";
     return failures == 0 ? 0 : 1;

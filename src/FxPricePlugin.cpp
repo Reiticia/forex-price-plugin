@@ -174,7 +174,7 @@ const wchar_t* FxPricePlugin::GetInfo(PluginInfoIndex index)
     {
     case TMI_NAME: return L"外汇行情";
     case TMI_DESCRIPTION:
-        return L"无需账户或 API Key，显示外汇买一价、卖一价、中间价、今日及 24H 涨跌幅";
+        return L"无需账户或 API Key，显示外汇买一价、卖一价、中间价及今日或 24H 涨跌幅";
     case TMI_AUTHOR: return L"Reiticia";
     case TMI_COPYRIGHT: return L"Copyright (C) 2026";
     case TMI_VERSION: return L"0.5.0";
@@ -389,7 +389,7 @@ void FxPricePlugin::RefreshWorker(const Settings& settings, unsigned long long g
         WinHttpTransport transport;
         MarketClient client(transportOverride_ ? *transportOverride_ : transport, settings.source, control);
         result.success = client.Fetch(codes, result.quotes, result.error,
-                                      settings.display.showChange24h);
+                                      settings.display.changeMode == ChangeMode::Rolling24h);
     }
     catch (const std::exception& exception)
     {
@@ -459,7 +459,8 @@ void FxPricePlugin::RebuildAggregateAndTooltip()
             line += L"（" + item.detail_.substr(0, 40) + (item.detail_.size() > 40 ? L"…" : L"") + L"）";
         tooltipLines.push_back(std::move(line));
     }
-    tooltip_ = BuildCompactTooltip(tooltipLines, weekendPaused_, settings_.source);
+    tooltip_ = BuildCompactTooltip(tooltipLines, weekendPaused_, settings_.source,
+                                   settings_.display.changeMode);
     for (auto& item : items_) item.Publish();
     publishedTooltip_.Publish(tooltip_);
 }

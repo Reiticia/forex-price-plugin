@@ -133,9 +133,9 @@ std::wstring FormatQuoteValue(const Quote& quote, const DisplayOptions& options,
                          FormatNumber(quote.ask, effective));
     ValueBuilder::Append(result, first, options.showMid, L"≈",
                          FormatNumber(quote.midpoint, effective));
-    ValueBuilder::Append(result, first, options.showChange, L"Δ",
+    ValueBuilder::Append(result, first, options.changeMode == ChangeMode::Today, L"Δ",
                          FormatPercentage(quote.dailyChangePercent));
-    ValueBuilder::Append(result, first, options.showChange24h, L"Δ24",
+    ValueBuilder::Append(result, first, options.changeMode == ChangeMode::Rolling24h, L"Δ24",
                          FormatPercentage(quote.change24hPercent));
     return result;
 }
@@ -162,15 +162,12 @@ std::wstring FormatQuoteSummary(const Quote& quote, const DisplayOptions& option
     }
     std::wstring result;
     if (hasPrimary) result = FormatNumber(primary, effective);
-    // 同时显示两种涨跌时给今日值加“日”前缀，避免两个百分比无法区分。
-    const bool labelDaily = options.showChange && options.showChange24h;
-    if (options.showChange)
+    if (options.changeMode == ChangeMode::Today)
     {
         if (!result.empty()) result += L' ';
-        if (labelDaily) result += L'日';
         result += FormatPercentage(quote.dailyChangePercent);
     }
-    if (options.showChange24h)
+    if (options.changeMode == ChangeMode::Rolling24h)
     {
         if (!result.empty()) result += L' ';
         result += L"24H";
@@ -195,8 +192,8 @@ std::wstring FormatQuoteDetail(const Quote& quote, const DisplayOptions& options
     append(options.showBid, L"买一", FormatNumber(quote.bid, effective));
     append(options.showAsk, L"卖一", FormatNumber(quote.ask, effective));
     append(options.showMid, L"中间价", FormatNumber(quote.midpoint, effective));
-    append(options.showChange, L"今日涨跌", FormatPercentage(quote.dailyChangePercent));
-    append(options.showChange24h, L"24H涨跌", FormatPercentage(quote.change24hPercent));
+    append(options.changeMode == ChangeMode::Today, L"今日涨跌", FormatPercentage(quote.dailyChangePercent));
+    append(options.changeMode == ChangeMode::Rolling24h, L"24H涨跌", FormatPercentage(quote.change24hPercent));
     // 仅当至少显示一个字段时才添加描述前缀，避免产生"desc | "尾部悬空。
     if (!quote.description.empty() && !result.empty())
         result = AsciiToWide(quote.description) + L" | " + result;
@@ -212,8 +209,8 @@ std::wstring FormatQuoteSample(const DisplayOptions& options, int precision,
     ValueBuilder::Append(result, first, options.showBid, L"◀", placeholder);
     ValueBuilder::Append(result, first, options.showAsk, L"▶", placeholder);
     ValueBuilder::Append(result, first, options.showMid, L"≈", placeholder);
-    ValueBuilder::Append(result, first, options.showChange, L"Δ", L"+88.88%");
-    ValueBuilder::Append(result, first, options.showChange24h, L"Δ24", L"+88.88%");
+    ValueBuilder::Append(result, first, options.changeMode == ChangeMode::Today, L"Δ", L"+88.88%");
+    ValueBuilder::Append(result, first, options.changeMode == ChangeMode::Rolling24h, L"Δ24", L"+88.88%");
     return result;
 }
 
@@ -223,14 +220,12 @@ std::wstring FormatQuoteSummarySample(const DisplayOptions& options, int precisi
     std::wstring result;
     if (options.showMid || options.showBid || options.showAsk)
         result = FormatSampleNumber(precision, symbol);
-    const bool labelDaily = options.showChange && options.showChange24h;
-    if (options.showChange)
+    if (options.changeMode == ChangeMode::Today)
     {
         if (!result.empty()) result += L' ';
-        if (labelDaily) result += L'日';
         result += L"+88.88%";
     }
-    if (options.showChange24h)
+    if (options.changeMode == ChangeMode::Rolling24h)
     {
         if (!result.empty()) result += L' ';
         result += L"24H+88.88%";

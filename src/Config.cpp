@@ -84,10 +84,24 @@ Settings ConfigStore::Load() const
         GetPrivateProfileIntW(L"General", L"ShowAsk", 1, path_.c_str()) != 0;
     settings.display.showMid =
         GetPrivateProfileIntW(L"General", L"ShowMid", 1, path_.c_str()) != 0;
-    settings.display.showChange =
-        GetPrivateProfileIntW(L"General", L"ShowChange", 1, path_.c_str()) != 0;
-    settings.display.showChange24h =
-        GetPrivateProfileIntW(L"General", L"ShowChange24h", 1, path_.c_str()) != 0;
+    const std::wstring mode = ReadString(path_, L"General", L"ChangeMode");
+    if (mode == L"today") settings.display.changeMode = ChangeMode::Today;
+    else if (mode == L"hidden") settings.display.changeMode = ChangeMode::Hidden;
+    else if (mode.empty())
+    {
+        const std::wstring dailyKey = ReadString(path_, L"General", L"ShowChange");
+        const std::wstring rollingKey = ReadString(path_, L"General", L"ShowChange24h");
+        const bool daily = GetPrivateProfileIntW(L"General", L"ShowChange", 1, path_.c_str()) != 0;
+        const bool rolling = GetPrivateProfileIntW(L"General", L"ShowChange24h", 1, path_.c_str()) != 0;
+        if (dailyKey.empty() && rollingKey.empty())
+            settings.display.changeMode = ChangeMode::Rolling24h;
+        else if (!rollingKey.empty() && rolling)
+            settings.display.changeMode = ChangeMode::Rolling24h;
+        else if (!dailyKey.empty() && daily)
+            settings.display.changeMode = ChangeMode::Today;
+        else
+            settings.display.changeMode = ChangeMode::Hidden;
+    }
     const std::optional<int> legacyPrecision =
         ReadPrecision(path_, L"General", L"DisplayPrecision");
     const int count = std::clamp(
@@ -130,10 +144,11 @@ bool ConfigStore::Save(const Settings& settings) const
     success &= write(L"General", L"ShowBid", settings.display.showBid ? L"1" : L"0");
     success &= write(L"General", L"ShowAsk", settings.display.showAsk ? L"1" : L"0");
     success &= write(L"General", L"ShowMid", settings.display.showMid ? L"1" : L"0");
-    success &= write(L"General", L"ShowChange",
-                     settings.display.showChange ? L"1" : L"0");
-    success &= write(L"General", L"ShowChange24h",
-                     settings.display.showChange24h ? L"1" : L"0");
+    const wchar_t* mode = settings.display.changeMode == ChangeMode::Today ? L"today"
+        : settings.display.changeMode == ChangeMode::Hidden ? L"hidden" : L"24h";
+    success &= write(L"General", L"ChangeMode", mode);
+    success &= WritePrivateProfileStringW(L"General", L"ShowChange", nullptr, path_.c_str()) != FALSE;
+    success &= WritePrivateProfileStringW(L"General", L"ShowChange24h", nullptr, path_.c_str()) != FALSE;
     success &= write(L"General", L"Count", std::to_wstring(symbols.size()));
     for (std::size_t index = 0; index < symbols.size(); ++index)
     {

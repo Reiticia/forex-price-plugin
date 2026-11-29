@@ -99,8 +99,7 @@ RefreshSeconds=10
 ShowBid=1
 ShowAsk=1
 ShowMid=1
-ShowChange=1
-ShowChange24h=1
+ChangeMode=24h
 Count=2
 
 [Symbols]
@@ -110,6 +109,7 @@ Symbol1=GBPUSD
 Precision1=-1
 ```
 
+`ChangeMode` 为 `24h`、`today` 或 `hidden`，默认 `24h`；旧配置保留单选及隐藏状态，两项均开启时选择 `24h`。
 `PrecisionN` 为每个交易对独立的小数位数：-1 表示自动判断，0–10 表示固定位数。
 新配置缺少 `PrecisionN` 时兼容读取旧版 `General.DisplayPrecision`；两者都缺失或精度值非法时回退 -1（自动推断）。
 `Count` 范围为 1–8，插件至少保留一个交易对。
@@ -117,7 +117,7 @@ Precision1=-1
 ## 7. 部署后验证
 
 - 插件管理显示“外汇行情”0.5.0；
-- 任务栏和工具提示显示所勾选的买一价、卖一价、中间价、今日涨跌幅和 24H 涨跌幅；
+- 任务栏和工具提示显示所勾选的买一价、卖一价、中间价，以及所选择的一种涨跌幅（或隐藏涨跌幅）；
 - 各交易对按各自设置的小数位数显示；
 - 外汇休市时仍显示最后一笔有效报价；
 - 重启 TrafficMonitor 后配置仍有效；

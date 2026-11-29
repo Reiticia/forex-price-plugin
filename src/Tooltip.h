@@ -13,5 +13,5 @@ namespace fxprice
 constexpr std::size_t kMaxTooltipLength = 384;
 
 std::wstring BuildCompactTooltip(const std::vector<std::wstring>& lines, bool weekendPaused,
-                                 QuoteSource source = QuoteSource::Biquote);
+                                 QuoteSource source, ChangeMode changeMode);
 } // namespace fxprice

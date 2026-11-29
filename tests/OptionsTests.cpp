@@ -28,7 +28,6 @@ constexpr int kPrecisionEdit = 1013;
 constexpr int kSymbolGroup = 1014;
 constexpr int kGlobalGroup = 1015;
 constexpr int kPrecisionHint = 1016;
-constexpr int kShowChange24h = 1018;
 int failures{};
 
 void Check(bool condition, const char* message)
@@ -72,7 +71,7 @@ void CheckLayout(HWND window)
               "独立配置控件均在独立分组内");
     }
     for (const int id : {kRefreshEdit, kSourceCombo, kShowBid, kShowAsk, kShowMid,
-                         kShowChange, kShowChange24h})
+                         kShowChange})
     {
         RECT control{};
         GetWindowRect(GetDlgItem(window, id), &control);
@@ -141,6 +140,7 @@ struct Scenario
     ULONGLONG started{GetTickCount64()};
     int sourceIndex{-1};
     bool cancelInFlight{};
+    int changeMode{1};
 };
 FakeTransport* activeTransport{};
 Scenario* active{};
@@ -169,7 +169,16 @@ void CALLBACK DriveWindow(HWND, UINT, UINT_PTR, DWORD)
         CheckLayout(window);
         SetWindowTextW(GetDlgItem(window, kRefreshEdit), L"31");
         SendDlgItemMessageW(window, kShowBid, BM_SETCHECK, BST_UNCHECKED, 0);
-        SendDlgItemMessageW(window, kShowChange24h, BM_SETCHECK, BST_UNCHECKED, 0);
+        Check(SendDlgItemMessageW(window, kShowChange, CB_GETCOUNT, 0, 0) == 3 &&
+                  SendDlgItemMessageW(window, kShowChange, CB_GETCURSEL, 0, 0) == 0,
+              "涨跌口径默认 24H，提供互斥的今日和不显示");
+        for (int mode = 0; mode != 3; ++mode)
+        {
+            SendDlgItemMessageW(window, kShowChange, CB_SETCURSEL, mode, 0);
+            Check(SendDlgItemMessageW(window, kShowChange, CB_GETCURSEL, 0, 0) == mode,
+                  "涨跌口径一次只能选择一个");
+        }
+        SendDlgItemMessageW(window, kShowChange, CB_SETCURSEL, scenario.changeMode, 0);
         if (scenario.sourceIndex >= 0)
         {
             Check(IsWindowEnabled(GetDlgItem(window, kSourceCombo)), "数据源可切换");
@@ -205,7 +214,7 @@ void CALLBACK DriveWindow(HWND, UINT, UINT_PTR, DWORD)
 
     Check(GetDlgItemInt(window, kRefreshEdit, nullptr, FALSE) == 31 &&
               SendDlgItemMessageW(window, kShowBid, BM_GETCHECK, 0, 0) == BST_UNCHECKED &&
-              SendDlgItemMessageW(window, kShowChange24h, BM_GETCHECK, 0, 0) == BST_UNCHECKED,
+              SendDlgItemMessageW(window, kShowChange, CB_GETCURSEL, 0, 0) == scenario.changeMode,
           "标的操作不重置全局配置");
     const int expectedCount = scenario.valid && scenario.command == kAddButton ? 2 : 1;
     Check(SendDlgItemMessageW(window, kSymbolList, LB_GETCOUNT, 0, 0) == expectedCount,
@@ -232,12 +241,14 @@ void CALLBACK DriveWindow(HWND, UINT, UINT_PTR, DWORD)
     SendMessageW(window, WM_COMMAND, scenario.valid ? IDOK : IDCANCEL, 0);
 }
 
-void Run(Scenario scenario, const std::string& response, bool transportSucceeds = true)
+void Run(Scenario scenario, const std::string& response, bool transportSucceeds = true,
+         int changeMode = 1)
 {
     FakeTransport transport;
     transport.body = response;
     transport.succeeds = transportSucceeds;
     transport.blockUntilCancel = scenario.cancelInFlight;
+    scenario.changeMode = changeMode;
     activeTransport = &transport;
     fxprice::Settings settings;
     settings.symbols = {fxprice::SymbolConfig{L"EURUSD", -1}};
@@ -264,8 +275,9 @@ void Run(Scenario scenario, const std::string& response, bool transportSucceeds 
         if (scenario.sourceIndex >= 0)
             Check(settings.source == fxprice::QuoteSource::BitgetEcn, "保存已校验数据源");
         Check(settings.refreshSeconds == 31 && !settings.display.showBid &&
-                  !settings.display.showChange24h,
-              "全局配置（含 24H 开关）随确定保存");
+                  settings.display.changeMode == (changeMode == 1 ? fxprice::ChangeMode::Today :
+                      changeMode == 2 ? fxprice::ChangeMode::Hidden : fxprice::ChangeMode::Rolling24h),
+              "全局配置及互斥涨跌口径随确定保存");
         Check(settings.symbols.size() == (adding ? 2u : 1u), "保存后的标的数量正确");
         if (adding)
             Check(settings.symbols[0].precision == -1, "新标的小数位不影响已有标的");
@@ -277,7 +289,7 @@ void Run(Scenario scenario, const std::string& response, bool transportSucceeds 
     else
     {
         Check(settings.refreshSeconds == 15 && settings.display.showBid &&
-                  settings.display.showChange24h,
+                  settings.display.changeMode == fxprice::ChangeMode::Rolling24h,
               "失败或取消不改变全局配置");
         Check(settings.symbols.size() == 1 && settings.symbols[0].code == L"EURUSD" &&
                   settings.symbols[0].precision == -1,
@@ -291,6 +303,8 @@ int main()
     g_moduleInstance = GetModuleHandleW(nullptr);
     const std::string valid = R"({"GBPUSD":{"bid":1.25,"ask":1.26}})";
     Run({L"gbp/usd.s", kAddButton, true}, valid);
+    Run({L"gbp/usd.s", kAddButton, true}, valid, true, 2);
+    Run({L"gbp/usd.s", kAddButton, true}, valid, true, 0);
     Run({L"ABCDEF", kAddButton, false}, "{}");
     Run({L"GBPUSD", kAddButton, false}, R"({"USDJPY":{"bid":150,"ask":151}})");
     Run({L"GBPUSD", kAddButton, false}, R"({"GBPUSD":{"bid":0,"ask":0}})");

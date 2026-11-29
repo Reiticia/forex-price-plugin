@@ -8,7 +8,7 @@ FxPrice 是面向 TrafficMonitor 的 Windows C++ 外汇行情插件，当前版�
 
 - 配置 1–8 个外汇交易对；
 - 全局数据源支持 biquote、Bitget CFD ECN / .s / Pro；Bybit MT5 CFD 不支持 V5，暂不接入；
-- “显示内容”为全局选项：任务栏可独立勾选买一价、卖一价、中间价、今日涨跌幅和 24H 涨跌幅，工具提示同步显示；
+- “显示内容”为全局选项：任务栏可独立勾选买一价、卖一价、中间价；涨跌幅在今日、滚动 24H 和隐藏之间切换，工具提示同步显示；
 - 小数位数按交易对独立设置（`SymbolConfig.precision`）：-1 自动推断，0–10 固定；
 - 网络请求必须在后台线程执行；
 - 保留旧显示项 ID 和旧 INI 读取能力。
@@ -202,10 +202,10 @@ GET https://api.bitget.com/api/v3/cfd/market/history-candlestick?symbol=EURUSD&i
 - `GetItem(1..N)` 是各交易对独立项，ID 为 `FxPriceItem0..7`。
 - `GetItemValueText()` 只返回缓存，不能访问网络。
 - 任务栏标的名按来源模式显示为 `EURUSD` / `EURUSD.s` / `EURUSD.pro`；独立项采用自绘以绕过 TrafficMonitor 按 ItemId 缓存旧标签的问题。
-- 任务栏独立项使用 `◀` / `▶` / `≈` / `Δ` / `Δ24` 紧凑拼装：`◀1.15823 ▶1.15829 ≈1.15826 Δ-0.61% Δ24+0.12%`；
-- 汇总项在主价格后追加涨跌：两种都开启时写 `1.15826 日-0.61% 24H+0.12%`，只开一种时保留旧版裸百分比或 `24H+0.12%`；也支持仅显示涨跌幅；
-- 工具提示明细使用 `今日涨跌` / `24H涨跌` 中文标签；固定两位小数并保留正负号，缺失时显示 `--`；
-- 当一侧涨跌缺失时不补 `0%`，`Σ` 宽度样本按两侧开关分别预留。
+- 任务栏独立项使用 `◀` / `▶` / `≈` 和选定的 `Δ`（今日）或 `Δ24`（24H），不会同时显示两种涨跌；
+- 汇总项在主价格后追加选定涨跌，也支持仅显示涨跌幅或不显示；
+- 工具提示使用选定的 `今日涨跌` / `24H涨跌` 中文标签；固定两位小数并保留正负号，缺失时显示 `--`，不借用另一口径；
+- 宽度样本只为选定口径预留空间。
 
 ## 8. 配置文件
 
@@ -218,8 +218,7 @@ RefreshSeconds=10
 ShowBid=1
 ShowAsk=1
 ShowMid=1
-ShowChange=1
-ShowChange24h=1
+ChangeMode=24h
 Count=2
 
 [Symbols]
@@ -233,7 +232,7 @@ Precision1=-1
 
 - `Source` 为 `biquote` / `bitget-ecn` / `bitget-standard` / `bitget-pro`；缺失/未知回退 biquote，兼容旧配置；
 - `RefreshSeconds` 范围为 2–300；
-- `ShowBid/ShowAsk/ShowMid/ShowChange/ShowChange24h` 为全局显示开关（0/1）；`ShowChange` 控制今日涨跌，`ShowChange24h` 控制滚动 24H 涨跌，并决定是否额外请求历史 K 线；
+- `ShowBid/ShowAsk/ShowMid` 为全局显示开关（0/1）；`ChangeMode` 为 `24h`（默认）、`today` 或 `hidden`，仅 `24h` 额外请求历史 K 线。旧 `ShowChange` / `ShowChange24h` 单选与隐藏状态保留，均开启时迁移为 `24h`；未知新值回退 `24h`；
 - `SymbolN` 为该交易对代码，`PrecisionN` 为该交易对的小数位数（-1 自动，0–10 固定）；
 - 新配置缺少 `PrecisionN` 时兼容读取旧版 `General.DisplayPrecision`；两者都缺失或精度值非法时回退 -1（自动推断）；
 - `Count` 范围为 1–8。
