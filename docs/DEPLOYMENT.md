@@ -24,6 +24,7 @@ FxPricePlugin.dll
 ## 3. 发布构建
 
 默认构建链路为 `CMake → Visual Studio 2022 / MSBuild → MSVC CL.exe`。
+GitHub Actions 使用预装 Visual Studio 2022 的 `windows-2022` 镜像构建两个架构。
 
 x64：
 

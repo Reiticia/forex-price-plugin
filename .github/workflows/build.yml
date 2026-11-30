@@ -52,7 +52,7 @@ jobs:
 
           $userAgentVersion = Get-SingleVersion `
             -Path src/BiquoteClient.cpp `
-            -Pattern '^\s*InternetHandle\s+session\s*\(WinHttpOpen\(L"TrafficMonitor FxPricePlugin/(\d+\.\d+\.\d+)",\s*$' `
+            -Pattern '\bWinHttpOpen\s*\(\s*L"TrafficMonitor FxPricePlugin/(\d+\.\d+\.\d+)"\s*,' `
             -Label 'User-Agent'
           if ($userAgentVersion -ne $cmakeVersion) {
             throw "User-Agent version $userAgentVersion does not match CMake version $cmakeVersion."
@@ -82,7 +82,7 @@ jobs:
   build:
     name: Build ${{ matrix.label }}
     needs: metadata
-    runs-on: windows-latest
+    runs-on: windows-2022 # Matches the Visual Studio 17 2022 CMake presets.
     strategy:
       fail-fast: false
       matrix:
