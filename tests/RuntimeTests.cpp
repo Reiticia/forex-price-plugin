@@ -5,6 +5,7 @@
 #include "Module.h"
 
 #include <atomic>
+#include <cmath>
 #include <iostream>
 #include <thread>
 
@@ -19,9 +20,14 @@ struct PluginTestAccess
     static void ApplyPending(FxPricePlugin& plugin) { plugin.ApplyPendingResult(); }
     static void Start(FxPricePlugin& plugin)
     { std::lock_guard<std::mutex> lock(plugin.stateMutex_); plugin.LaunchWorkerLocked(); }
-    static void Refresh(FxPricePlugin& plugin, const Settings& settings)
+    static void Refresh(FxPricePlugin& plugin, const Settings& settings, long long now = 0)
     {
-        plugin.RefreshWorker(settings, 0, std::make_shared<RequestControl>());
+        plugin.RefreshWorker(settings, plugin.generation_, std::make_shared<RequestControl>(), now);
+    }
+    static Quote PendingQuote(FxPricePlugin& plugin)
+    {
+        std::lock_guard<std::mutex> lock(plugin.stateMutex_);
+        return plugin.pending_.quotes.at("EURUSD");
     }
     static void SeedStale(FxPricePlugin& plugin)
     {
@@ -70,6 +76,42 @@ public:
         {
             ++quotes;
             body = R"({"EURUSD":{"bid":1.1,"ask":1.2,"dayDiffPercent":2.0}})";
+        }
+        return true;
+    }
+};
+
+class HistoryTransport final : public fxprice::IHttpTransport
+{
+public:
+    int candles{};
+    int historyState{}; // 0 missing, 1 network failure, 2 success
+    double price{2.0};
+    bool Get(const std::wstring& host, const std::wstring& path,
+             std::string& body, std::string& error) override
+    {
+        if (path.find(L"/ohlc") != std::wstring::npos ||
+            path.find(L"history-candlestick") != std::wstring::npos)
+        {
+            ++candles;
+            if (historyState == 1) { error = "history failed"; return false; }
+            if (host == L"biquote.io")
+                body = historyState == 0 ? R"({"bars":[]})" :
+                    R"({"bars":[{"openTime":"2020-01-01T00:00:00Z","close":1.0}]})";
+            else
+                body = historyState == 0 ? R"({"code":"00000","data":[]})" :
+                    R"({"code":"00000","data":[["1577836800000","1","1","1","1"]]})";
+        }
+        else if (host == L"biquote.io")
+            body = "{\"EURUSD\":{\"bid\":" + std::to_string(price) +
+                   ",\"ask\":" + std::to_string(price) + "}}";
+        else
+        {
+            const std::string symbol = path.find(L"EURUSD.s") != std::wstring::npos
+                ? "EURUSD.s" : "EURUSD";
+            body = "{\"code\":\"00000\",\"data\":[{\"symbol\":\"" + symbol +
+                   "\",\"bid1\":\"" + std::to_string(price) + "\",\"ask1\":\"" +
+                   std::to_string(price) + "\"}]}";
         }
         return true;
     }
@@ -172,6 +214,55 @@ int main()
     }
     Check(changes.quotes == 3 && changes.candles == 1,
           "worker fetches candles only for rolling 24h mode");
+
+    // Fixed target instants avoid wall-clock/hour-boundary races in worker tests.
+    constexpr long long hour = 60LL * 60 * 1000;
+    constexpr long long first = 1577836800000LL + 25 * hour;
+    HistoryTransport history;
+    fxprice::FxPricePlugin historyPlugin(&history);
+    fxprice::Settings historySettings;
+    const auto refresh = [&](long long now) {
+        fxprice::PluginTestAccess::Refresh(historyPlugin, historySettings, now);
+        return fxprice::PluginTestAccess::PendingQuote(historyPlugin);
+    };
+    auto quote = refresh(first);
+    Check(history.candles == 1 && !quote.change24hPercent && quote.bid == 2.0,
+          "missing history keeps fresh quote and remains retryable");
+    history.historyState = 1;
+    quote = refresh(first + 1);
+    Check(history.candles == 2 && !quote.change24hPercent && quote.bid == 2.0,
+          "failed history keeps fresh quote and remains retryable");
+    history.historyState = 2;
+    quote = refresh(first + 2);
+    Check(history.candles == 3 && quote.change24hPercent &&
+              std::abs(*quote.change24hPercent - 100.0) < 1e-9,
+          "successful retry stores baseline");
+    history.price = 3.0;
+    quote = refresh(first + hour / 2);
+    Check(history.candles == 3 && quote.change24hPercent &&
+              std::abs(*quote.change24hPercent - 200.0) < 1e-9,
+          "same hour reuses baseline with new quote");
+    history.historyState = 1;
+    quote = refresh(first + hour);
+    Check(history.candles == 4 && !quote.change24hPercent && quote.bid == 3.0,
+          "new hour failure cannot reuse stale baseline or discard fresh quote");
+    history.historyState = 2;
+    quote = refresh(first + hour + 1);
+    Check(history.candles == 5 && quote.change24hPercent,
+          "new target hour refetches history");
+    historySettings.source = fxprice::QuoteSource::BitgetEcn;
+    quote = refresh(first + hour);
+    Check(history.candles == 6 && quote.change24hPercent &&
+              std::abs(*quote.change24hPercent - 200.0) < 1e-9,
+          "different source cannot reuse baseline");
+    historySettings.source = fxprice::QuoteSource::BitgetStandard;
+    quote = refresh(first + hour);
+    Check(history.candles == 7 && quote.change24hPercent,
+          "different Bitget mode cannot reuse baseline");
+    historySettings.source = fxprice::QuoteSource::Biquote;
+    quote = refresh(first + hour);
+    Check(history.candles == 8 && quote.change24hPercent,
+          "switching back cannot reuse prior source cache");
 
     // Callbacks on monitor/UI threads with immutable pointer lifetime.
     fxprice::FxPricePlugin plugin;

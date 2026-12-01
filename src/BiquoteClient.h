@@ -41,12 +41,22 @@ private:
     unsigned short port_;
 };
 
+// One source and target hour at a time; entries are limited to requested symbols.
+struct HistoryCache
+{
+    QuoteSource source{};
+    long long targetHour{-1};
+    std::unordered_map<std::string, double> baselines;
+};
+
 class BiquoteClient
 {
 public:
     explicit BiquoteClient(IHttpTransport& transport,
-        std::shared_ptr<RequestControl> control = nullptr)
-        : transport_(transport), control_(std::move(control)) {}
+        std::shared_ptr<RequestControl> control = nullptr,
+        HistoryCache* history = nullptr, long long nowMilliseconds = 0)
+        : transport_(transport), control_(std::move(control)), history_(history),
+          nowMilliseconds_(nowMilliseconds) {}
 
     // include24h 为真时额外拉取每个标的的 H1 K 线，填充 change24hPercent。
     bool Fetch(const std::vector<std::wstring>& symbols,
@@ -59,14 +69,18 @@ public:
 private:
     IHttpTransport& transport_;
     std::shared_ptr<RequestControl> control_;
+    HistoryCache* history_{};
+    long long nowMilliseconds_{};
 };
 // 统一路由，禁止静默跨数据源或 CFD 模式回退。
 class MarketClient
 {
 public:
     MarketClient(IHttpTransport& transport, QuoteSource source,
-                 std::shared_ptr<RequestControl> control = nullptr)
-        : transport_(transport), source_(source), control_(std::move(control)) {}
+                 std::shared_ptr<RequestControl> control = nullptr,
+                 HistoryCache* history = nullptr, long long nowMilliseconds = 0)
+        : transport_(transport), source_(source), control_(std::move(control)),
+          history_(history), nowMilliseconds_(nowMilliseconds) {}
     bool Fetch(const std::vector<std::wstring>& symbols,
                std::unordered_map<std::string, Quote>& quotes, std::string& error,
                bool include24h = false);
@@ -75,5 +89,7 @@ private:
     IHttpTransport& transport_;
     QuoteSource source_;
     std::shared_ptr<RequestControl> control_;
+    HistoryCache* history_{};
+    long long nowMilliseconds_{};
 };
 } // namespace fxprice

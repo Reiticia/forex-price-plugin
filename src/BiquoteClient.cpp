@@ -5,6 +5,8 @@
 #include <Windows.h>
 #include <winhttp.h>
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -82,6 +84,72 @@ struct AsyncRequest
         }
     }
 };
+void AttachHistory(IHttpTransport& transport, QuoteSource source,
+                   const std::vector<std::wstring>& symbols,
+                   std::unordered_map<std::string, Quote>& quotes,
+                   const std::shared_ptr<RequestControl>& control,
+                   HistoryCache* cache, long long now, std::string& error)
+{
+    HistoryCache local;
+    if (!cache) cache = &local;
+    constexpr long long hour = 60LL * 60 * 1000;
+    const long long targetHour = (now - 24LL * hour) / hour;
+    if (cache->source != source || cache->targetHour != targetHour)
+    {
+        cache->baselines.clear();
+        cache->source = source;
+        cache->targetHour = targetHour;
+    }
+    std::vector<std::string> keys;
+    for (const auto& raw : symbols)
+    {
+        const auto symbol = NormalizeSymbol(raw);
+        if (IsValidSymbol(symbol)) keys.push_back(WideToAscii(symbol));
+    }
+    for (auto it = cache->baselines.begin(); it != cache->baselines.end();)
+        if (std::find(keys.begin(), keys.end(), it->first) == keys.end())
+            it = cache->baselines.erase(it);
+        else ++it;
+
+    for (const auto& key : keys)
+    {
+        const auto quote = quotes.find(key);
+        if (quote == quotes.end()) continue;
+        auto baseline = cache->baselines.find(key);
+        if (baseline == cache->baselines.end())
+        {
+            if (!control->Check(error)) break;
+            const std::wstring symbol(key.begin(), key.end());
+            const std::string biquotePath = source == QuoteSource::Biquote
+                ? BuildBiquoteOhlcPath(symbol) : std::string{};
+            const std::wstring path = source == QuoteSource::Biquote
+                ? std::wstring(biquotePath.begin(), biquotePath.end())
+                : BuildBitgetCandlePath(symbol, source);
+            std::string response;
+            if (!transport.GetControlled(source == QuoteSource::Biquote ? L"biquote.io" : L"api.bitget.com",
+                                         path, response, error, control))
+            {
+                if (!control->Check(error)) break;
+                continue;
+            }
+            std::vector<Candle> candles;
+            std::string candleError;
+            const bool parsed = source == QuoteSource::Biquote
+                ? ParseBiquoteOhlcResponse(response, candles, candleError)
+                : ParseBitgetCandleResponse(response, candles, candleError);
+            if (!parsed) continue;
+            const auto close = FindBaseline24h(candles, now);
+            if (!close) continue;
+            baseline = cache->baselines.emplace(key, *close).first;
+        }
+        const double current = source == QuoteSource::Biquote
+            ? quote->second.midpoint : quote->second.bid;
+        const double change = (current - baseline->second) / baseline->second * 100.0;
+        if (std::isfinite(change)) quote->second.change24hPercent = change;
+    }
+    error.clear();
+}
+
 } // namespace
 
 bool WinHttpTransport::Get(const std::wstring& host, const std::wstring& path,
@@ -224,6 +292,8 @@ bool BiquoteClient::Fetch(const std::vector<std::wstring>& symbols,
     const auto control = control_ ? control_ : std::make_shared<RequestControl>();
     quotes.clear();
     if (!control->Check(error)) return false;
+    const long long now = include24h
+        ? (nowMilliseconds_ ? nowMilliseconds_ : UnixNowMilliseconds()) : 0;
     const std::string path = BuildLatestQuery(symbols);
     if (path.find('?') == std::string::npos)
     {
@@ -235,39 +305,8 @@ bool BiquoteClient::Fetch(const std::vector<std::wstring>& symbols,
                                   response, error, control))
         return false;
     if (!ParseLatestResponse(response, quotes, error)) return false;
-    if (!include24h) return true;
-
-    for (const std::wstring& raw : symbols)
-    {
-        const std::wstring normalized = NormalizeSymbol(raw);
-        if (!IsValidSymbol(normalized)) continue;
-        const auto quote = quotes.find(WideToAscii(normalized));
-        if (quote == quotes.end()) continue;
-        // K 线是增强字段：整轮预算在报价成功后耗尽时保留报价，只放弃 24H。
-        if (!control->Check(error))
-        {
-            error.clear();
-            break;
-        }
-        const std::string candlePath = BuildBiquoteOhlcPath(normalized);
-        std::string candleResponse;
-        if (!transport_.GetControlled(L"biquote.io",
-                                      std::wstring(candlePath.begin(), candlePath.end()),
-                                      candleResponse, error, control))
-        {
-            // 单标的 K 线失败或截止时间到达只缺 24H 值，不影响买卖报价。
-            error.clear();
-            if (!control->Check(error)) { error.clear(); break; }
-            continue;
-        }
-        std::vector<Candle> candles;
-        std::string candleError;
-        if (!ParseBiquoteOhlcResponse(candleResponse, candles, candleError)) continue;
-        if (const auto change = ComputeChange24h(candles, quote->second.midpoint,
-                                                 UnixNowMilliseconds()))
-            quote->second.change24hPercent = *change;
-    }
-    error.clear();
+    if (include24h)
+        AttachHistory(transport_, QuoteSource::Biquote, symbols, quotes, control, history_, now, error);
     return true;
 }
 
@@ -294,10 +333,13 @@ bool MarketClient::Fetch(const std::vector<std::wstring>& symbols,
                           bool include24h)
 {
     const auto control = control_ ? control_ : std::make_shared<RequestControl>();
+    const long long now = include24h
+        ? (nowMilliseconds_ ? nowMilliseconds_ : UnixNowMilliseconds()) : 0;
     quotes.clear();
     if (!control->Check(error)) return false;
     if (source_ == QuoteSource::Biquote)
-        return BiquoteClient(transport_, control).Fetch(symbols, quotes, error, include24h);
+        return BiquoteClient(transport_, control, history_, now).Fetch(
+            symbols, quotes, error, include24h);
     std::vector<std::wstring> valid;
     for (const auto& symbol : symbols)
     {
@@ -309,33 +351,8 @@ bool MarketClient::Fetch(const std::vector<std::wstring>& symbols,
         error = "没有有效的交易对可查询";
         return false;
     }
-    const auto attach24h = [&]() -> bool
-    {
-        for (const std::wstring& symbol : valid)
-        {
-            const auto quote = quotes.find(WideToAscii(symbol));
-            if (quote == quotes.end()) continue;
-            // 24H 为增强字段：预算耗尽仍提交已成功的 tickers。
-            if (!control->Check(error)) { error.clear(); return true; }
-            std::string candleResponse;
-            if (!transport_.GetControlled(L"api.bitget.com",
-                                          BuildBitgetCandlePath(symbol, source_),
-                                          candleResponse, error, control))
-            {
-                // K 线缺失或截止时间到达只影响 24H 值，不丢弃已成功的买卖报价。
-                error.clear();
-                if (!control->Check(error)) { error.clear(); return true; }
-                continue;
-            }
-            std::vector<Candle> candles;
-            std::string candleError;
-            if (!ParseBitgetCandleResponse(candleResponse, candles, candleError)) continue;
-            if (const auto change = ComputeChange24h(candles, quote->second.bid,
-                                                     UnixNowMilliseconds()))
-                quote->second.change24hPercent = *change;
-        }
-        error.clear();
-        return true;
+    const auto attach24h = [&]() {
+        AttachHistory(transport_, source_, valid, quotes, control, history_, now, error);
     };
     // Bitget 的无 symbol 响应不包含 .pro，Pro 必须逐标的精确查询。
     if (source_ == QuoteSource::BitgetPro && valid.size() > 1)
@@ -350,7 +367,8 @@ bool MarketClient::Fetch(const std::vector<std::wstring>& symbols,
             }
             quotes.insert(one.begin(), one.end());
         }
-        return !include24h || attach24h();
+        if (include24h) attach24h();
+        return true;
     }
     // ECN / .s 多标的一次拉取所有 CFD tickers（实测约 40 KiB）。
     std::wstring path = L"/api/v3/cfd/market/tickers";
@@ -370,7 +388,7 @@ bool MarketClient::Fetch(const std::vector<std::wstring>& symbols,
         error = "Bitget CFD 未返回所请求标的的有效买卖报价";
         return false;
     }
-    if (include24h && !attach24h()) return false;
+    if (include24h) attach24h();
     error.clear();
     return true;
 }

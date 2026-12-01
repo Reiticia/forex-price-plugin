@@ -286,15 +286,27 @@ int main()
               candles.size() == 2 &&
               candles[0].openTimeMilliseconds < candles[1].openTimeMilliseconds,
           "解析 biquote OHLC 并统一为时间升序");
+    // 24H 目标是 26 日 21:00，20:00 开盘的 K 线恰好在目标时刻收盘。
     const long long afterLatestCandle =
         candles.back().openTimeMilliseconds + 60LL * 60 * 1000;
     const auto change24h = fxprice::ComputeChange24h(candles, 1.10, afterLatestCandle);
     Check(change24h && std::abs(*change24h - 10.0) < 1e-9,
-          "24H 取 24 小时前最近一根 K 线收盘价");
+          "24H 取目标时刻已收盘的最近一根 K 线");
     Check(!fxprice::ComputeChange24h({candles.back()}, 1.10, afterLatestCandle),
           "历史不足 24 小时时不能伪造涨跌");
     Check(!fxprice::ComputeChange24h(candles, 0.0, afterLatestCandle),
           "无效现价不计算 24H 涨跌");
+    constexpr long long hour = 60LL * 60 * 1000;
+    const long long target = 1000LL * hour;
+    const std::vector<fxprice::Candle> boundaries{
+        {target, 3.0}, {target - 2 * hour, 1.0}, {target - hour, 2.0}};
+    const auto exact = fxprice::ComputeChange24h(boundaries, 4.0, target + 24 * hour);
+    const auto half = fxprice::ComputeChange24h(boundaries, 4.0, target + 24 * hour + hour / 2);
+    Check(exact && half && std::abs(*exact - 100.0) < 1e-9 &&
+              std::abs(*half - 100.0) < 1e-9,
+          "整点和半点都排除目标时刻仍未收盘的 H1 K 线");
+    Check(!fxprice::ComputeChange24h({{target, 3.0}}, 4.0, target + 24 * hour),
+          "只有目标时刻开盘的 K 线时历史不足");
     Check(!fxprice::ParseBiquoteOhlcResponse(R"({"bars":[]})", candles, error) &&
               !error.empty(),
           "拒绝空的 biquote OHLC 响应");
@@ -357,6 +369,7 @@ int main()
     Check(transport.lastPath == L"/api/latest?symbols=EURUSD&symbols=USDJPY",
           "请求批量行情路径");
     Check(quotes.size() == 2, "客户端解析批量行情");
+    // 25 小时前开盘的 K 线在 24H 目标时刻已经收盘。
     const long long now = fxprice::UnixNowMilliseconds();
     transport.responses[L"/api/EURUSD/ohlc?interval=1h&limit=168"] =
         "{\"bars\":[{\"openTime\":\"" + IsoUtc(now - 25LL * 60 * 60 * 1000) +
@@ -572,6 +585,7 @@ int main()
     Check(bitget.Fetch({L"EURUSD", L"XAUUSD"}, quotes, error) && quotes.size() == 2 &&
               transport.lastHost == L"api.bitget.com" &&
               transport.lastPath == L"/api/v3/cfd/market/tickers", "Bitget 多标的一次批量请求");
+    // 买侧 K 线在 24H 目标时刻恰好收盘。
     transport.responses[L"/api/v3/cfd/market/history-candlestick?symbol=EURUSD&interval=1h&side=buy&limit=100"] =
         "{\"code\":\"00000\",\"data\":[[\"" +
         std::to_string(now - 25LL * 60 * 60 * 1000) +

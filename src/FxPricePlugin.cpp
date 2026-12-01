@@ -376,7 +376,8 @@ void FxPricePlugin::LaunchWorkerLocked()
 }
 
 void FxPricePlugin::RefreshWorker(const Settings& settings, unsigned long long generation,
-                                  const std::shared_ptr<RequestControl>& control)
+                                  const std::shared_ptr<RequestControl>& control,
+                                  long long nowMilliseconds)
 {
     PendingResult result;
     result.generation = generation;
@@ -387,7 +388,8 @@ void FxPricePlugin::RefreshWorker(const Settings& settings, unsigned long long g
         for (const SymbolConfig& symbol : settings.symbols)
             codes.push_back(symbol.code);
         WinHttpTransport transport;
-        MarketClient client(transportOverride_ ? *transportOverride_ : transport, settings.source, control);
+        MarketClient client(transportOverride_ ? *transportOverride_ : transport, settings.source,
+                            control, &historyCache_, nowMilliseconds);
         result.success = client.Fetch(codes, result.quotes, result.error,
                                       settings.display.changeMode == ChangeMode::Rolling24h);
     }

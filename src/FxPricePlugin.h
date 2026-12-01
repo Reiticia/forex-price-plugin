@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Config.h"
+#include "BiquoteClient.h"
 #include "PluginInterface.h"
 #include "Quote.h"
 #include "PublishedSnapshot.h"
@@ -93,7 +94,8 @@ private:
     struct WorkerContext;
     static DWORD WINAPI WorkerEntry(void* context);
     void RefreshWorker(const Settings& settings, unsigned long long generation,
-                       const std::shared_ptr<RequestControl>& control);
+                       const std::shared_ptr<RequestControl>& control,
+                       long long nowMilliseconds = 0);
     void UpdateItem(std::size_t index, const Quote* quote, const std::wstring& error,
                     int precision);
     void RebuildAggregateAndTooltip();
@@ -110,6 +112,7 @@ private:
     PendingResult pending_;
     bool hasPending_{};
     std::shared_ptr<RequestControl> request_;
+    HistoryCache historyCache_; // only the single active worker accesses this
     bool workerRunning_{};
     std::atomic<bool> shuttingDown_{};
     unsigned long long generation_{};

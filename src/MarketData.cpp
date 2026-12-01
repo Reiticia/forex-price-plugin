@@ -391,26 +391,32 @@ bool ParseBitgetCandleResponse(const std::string& json, std::vector<Candle>& can
     return true;
 }
 
-std::optional<double> ComputeChange24h(const std::vector<Candle>& candles,
-                                       double current, long long nowMilliseconds)
+std::optional<double> FindBaseline24h(const std::vector<Candle>& candles,
+                                      long long nowMilliseconds)
 {
-    constexpr long long kDayMilliseconds = 24LL * 60 * 60 * 1000;
-    if (!std::isfinite(current) || current <= 0.0 ||
-        nowMilliseconds <= kDayMilliseconds)
-        return std::nullopt;
-    const long long target = nowMilliseconds - kDayMilliseconds;
+    constexpr long long kHourMilliseconds = 60LL * 60 * 1000;
+    constexpr long long kDayMilliseconds = 24LL * kHourMilliseconds;
+    if (nowMilliseconds <= kDayMilliseconds) return std::nullopt;
+    const long long latestOpen = nowMilliseconds - kDayMilliseconds - kHourMilliseconds;
     const Candle* baseline = nullptr;
     for (const Candle& candle : candles)
     {
         if (!std::isfinite(candle.close) || candle.close <= 0.0 ||
-            candle.openTimeMilliseconds > target)
+            candle.openTimeMilliseconds > latestOpen)
             continue;
-        // 不依赖输入顺序；取 24 小时前或之前最近的一根 K 线。
         if (!baseline || candle.openTimeMilliseconds > baseline->openTimeMilliseconds)
             baseline = &candle;
     }
-    if (!baseline) return std::nullopt; // 历史不足 24 小时，不能伪造涨跌
-    const double change = (current - baseline->close) / baseline->close * 100.0;
+    return baseline ? std::optional<double>(baseline->close) : std::nullopt;
+}
+
+std::optional<double> ComputeChange24h(const std::vector<Candle>& candles,
+                                       double current, long long nowMilliseconds)
+{
+    if (!std::isfinite(current) || current <= 0.0) return std::nullopt;
+    const auto baseline = FindBaseline24h(candles, nowMilliseconds);
+    if (!baseline) return std::nullopt;
+    const double change = (current - *baseline) / *baseline * 100.0;
     return std::isfinite(change) ? std::optional<double>(change) : std::nullopt;
 }
 

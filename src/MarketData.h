@@ -23,7 +23,9 @@ bool ParseBiquoteOhlcResponse(const std::string& json, std::vector<Candle>& cand
                               std::string& error);
 bool ParseBitgetCandleResponse(const std::string& json, std::vector<Candle>& candles,
                                std::string& error);
-// 取 24 小时前（或之前最近一根）K 线收盘价，与 current 比较；历史不足返回空。
+// 取目标时刻前已收盘的最近一根 H1 K 线；历史不足返回空。
+std::optional<double> FindBaseline24h(const std::vector<Candle>& candles,
+                                      long long nowMilliseconds);
 std::optional<double> ComputeChange24h(const std::vector<Candle>& candles,
                                        double current, long long nowMilliseconds);
 long long UnixNowMilliseconds();
