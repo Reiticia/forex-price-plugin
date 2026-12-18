@@ -33,6 +33,8 @@ constexpr int kSymbolGroup = 1014;
 constexpr int kGlobalGroup = 1015;
 constexpr int kPrecisionHint = 1016;
 constexpr int kChangeHint = 1017;
+constexpr int kMoveUpButton = 1018;
+constexpr int kMoveDownButton = 1019;
 constexpr std::array<QuoteSource, 4> kSources{QuoteSource::Biquote, QuoteSource::BitgetEcn,
                                            QuoteSource::BitgetStandard, QuoteSource::BitgetPro};
 constexpr UINT_PTR kValidationTimer = 1;
@@ -190,7 +192,11 @@ LRESULT OptionsWindow::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
             }
             return 0;
         case kSymbolList:
-            if (HIWORD(wParam) == LBN_SELCHANGE) LoadSelection();
+            if (HIWORD(wParam) == LBN_SELCHANGE)
+            {
+                LoadSelection();
+                UpdateMoveButtons();
+            }
             return 0;
         case kAddButton:
             AddNew();
@@ -198,6 +204,8 @@ LRESULT OptionsWindow::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
         case kUpdateButton:
             UpdateSelected();
             return 0;
+        case kMoveUpButton: MoveSelected(-1); return 0;
+        case kMoveDownButton: MoveSelected(1); return 0;
         case kRemoveButton:
             RemoveSelected();
             return 0;
@@ -232,7 +240,11 @@ void OptionsWindow::CreateControls()
                BS_GROUPBOX, 18, 12, 624, 280, kSymbolGroup);
     list_ = AddControl(window_, L"LISTBOX", L"",
                        WS_BORDER | WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY,
-                       30, 36, 600, 134, kSymbolList);
+                       30, 36, 486, 134, kSymbolList);
+    AddControl(window_, L"BUTTON", L"上移", WS_TABSTOP | BS_PUSHBUTTON,
+               530, 36, 100, 27, kMoveUpButton);
+    AddControl(window_, L"BUTTON", L"下移", WS_TABSTOP | BS_PUSHBUTTON,
+               530, 68, 100, 27, kMoveDownButton);
 
     // 标签与输入框保持间隔；独立设置和操作均放在交易对分组内。
     constexpr int kLabelWidth = 72;
@@ -322,7 +334,25 @@ void OptionsWindow::CreateControls()
     SetFocus(list_);
 }
 
-void OptionsWindow::RefreshList(int selection)
+void OptionsWindow::MoveSelected(int offset)
+{
+    const int index = SelectedIndex();
+    const int next = index + offset;
+    if (index < 0 || next < 0 || next >= static_cast<int>(draft_.symbols.size())) return;
+    std::swap(draft_.symbols[index], draft_.symbols[next]);
+    RefreshList(next, false);
+    SetStatus(L"已调整顺序，点击“确定”后生效。");
+}
+
+void OptionsWindow::UpdateMoveButtons()
+{
+    const int index = SelectedIndex();
+    EnableWindow(GetDlgItem(window_, kMoveUpButton), index > 0);
+    EnableWindow(GetDlgItem(window_, kMoveDownButton),
+                 index >= 0 && index + 1 < static_cast<int>(draft_.symbols.size()));
+}
+
+void OptionsWindow::RefreshList(int selection, bool reloadEditor)
 {
     SendMessageW(list_, LB_RESETCONTENT, 0, 0);
     for (const SymbolConfig& symbol : draft_.symbols)
@@ -335,8 +365,9 @@ void OptionsWindow::RefreshList(int selection)
     if (selection >= 0 && selection < static_cast<int>(draft_.symbols.size()))
     {
         SendMessageW(list_, LB_SETCURSEL, selection, 0);
-        LoadSelection();
+        if (reloadEditor) LoadSelection();
     }
+    UpdateMoveButtons();
 }
 
 int OptionsWindow::SelectedIndex() const
@@ -551,8 +582,10 @@ void OptionsWindow::Accept()
 void OptionsWindow::SetValidating(bool validating)
 {
     for (const int id : {kSymbolList, kSymbolEdit, kPrecisionEdit,
-                         kAddButton, kUpdateButton, kRemoveButton, kSourceCombo, IDOK})
+                         kAddButton, kUpdateButton, kRemoveButton, kMoveUpButton,
+                         kMoveDownButton, kSourceCombo, IDOK})
         EnableWindow(GetDlgItem(window_, id), !validating);
+    if (!validating) UpdateMoveButtons();
 }
 
 void OptionsWindow::BeginValidation(const SymbolConfig& symbol, PendingAction action,

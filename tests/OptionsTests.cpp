@@ -17,6 +17,8 @@ constexpr int kSymbolEdit = 1002;
 constexpr int kAddButton = 1003;
 constexpr int kUpdateButton = 1004;
 constexpr int kRemoveButton = 1005;
+constexpr int kMoveUpButton = 1018;
+constexpr int kMoveDownButton = 1019;
 constexpr int kRefreshEdit = 1006;
 constexpr int kSourceCombo = 1007;
 constexpr int kStatusText = 1008;
@@ -167,6 +169,8 @@ void CALLBACK DriveWindow(HWND, UINT, UINT_PTR, DWORD)
     {
         scenario.stage = 1;
         CheckLayout(window);
+        Check(!IsWindowEnabled(GetDlgItem(window, kMoveUpButton)) &&
+              !IsWindowEnabled(GetDlgItem(window, kMoveDownButton)), "单个标的不能移动");
         SetWindowTextW(GetDlgItem(window, kRefreshEdit), L"31");
         SendDlgItemMessageW(window, kShowBid, BM_SETCHECK, BST_UNCHECKED, 0);
         Check(SendDlgItemMessageW(window, kShowChange, CB_GETCOUNT, 0, 0) == 3 &&
@@ -238,6 +242,16 @@ void CALLBACK DriveWindow(HWND, UINT, UINT_PTR, DWORD)
         Check(std::wstring(caption).find(L"EURUSD.s") != std::wstring::npos,
               "校验失败后保留原有标的");
     }
+    if (expectedCount == 2)
+    {
+        SendDlgItemMessageW(window, kMoveUpButton, BM_CLICK, 0, 0);
+        Check(SendDlgItemMessageW(window, kSymbolList, LB_GETCURSEL, 0, 0) == 0 &&
+              !IsWindowEnabled(GetDlgItem(window, kMoveUpButton)), "上移到首项后不能再上移");
+        SendDlgItemMessageW(window, kMoveDownButton, BM_CLICK, 0, 0);
+        Check(SendDlgItemMessageW(window, kSymbolList, LB_GETCURSEL, 0, 0) == 1 &&
+              !IsWindowEnabled(GetDlgItem(window, kMoveDownButton)), "下移到末项后不能再下移");
+        SendDlgItemMessageW(window, kMoveUpButton, BM_CLICK, 0, 0);
+    }
     SendMessageW(window, WM_COMMAND, scenario.valid ? IDOK : IDCANCEL, 0);
 }
 
@@ -280,8 +294,9 @@ void Run(Scenario scenario, const std::string& response, bool transportSucceeds 
               "全局配置及互斥涨跌口径随确定保存");
         Check(settings.symbols.size() == (adding ? 2u : 1u), "保存后的标的数量正确");
         if (adding)
-            Check(settings.symbols[0].precision == -1, "新标的小数位不影响已有标的");
-        const auto& symbol = settings.symbols[adding ? 1 : 0];
+            Check(settings.symbols[1].code == L"EURUSD" && settings.symbols[1].precision == -1,
+                  "移动后原有标的保留精度");
+        const auto& symbol = settings.symbols[0];
         Check(symbol.code == fxprice::NormalizeSymbol(scenario.symbol) &&
                   symbol.precision == 3,
               "保存通过校验的标的及其精度");

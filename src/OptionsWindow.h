@@ -33,7 +33,9 @@ private:
     LRESULT HandleMessage(UINT message, WPARAM wParam, LPARAM lParam);
     bool Create(HWND parent);
     void CreateControls();
-    void RefreshList(int selection = -1);
+    void RefreshList(int selection = -1, bool reloadEditor = true);
+    void MoveSelected(int offset);
+    void UpdateMoveButtons();
     void LoadSelection();
     void AddNew();
     void UpdateSelected();
