@@ -170,7 +170,7 @@ bool WinHttpTransport::GetControlled(const std::wstring& host, const std::wstrin
         error = WindowsError("CreateEvent");
         return false;
     }
-    request.session = WinHttpOpen(L"TrafficMonitor FxPricePlugin/0.5.0",
+    request.session = WinHttpOpen(L"TrafficMonitor FxPricePlugin/0.6.0",
                                        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                        WINHTTP_NO_PROXY_NAME,
                                        WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);

@@ -2,7 +2,7 @@
 
 ## 1. 项目概述
 
-FxPrice 是面向 TrafficMonitor 的 Windows C++ 外汇行情插件，当前版本为 0.5.0。它通过 biquote.io 或 Bitget CFD 读取外汇/贵金属报价；当前只发起不带账户或 API Key 的行情请求。
+FxPrice 是面向 TrafficMonitor 的 Windows C++ 外汇行情插件，当前版本为 0.6.0。它通过 biquote.io 或 Bitget CFD 读取外汇/贵金属报价；当前只发起不带账户或 API Key 的行情请求。
 
 核心约束：
 
